@@ -4118,6 +4118,192 @@ ViewerGL::getLastRenderedImage(int textureIndex) const
     return ImagePtr();
 }
 
+namespace {
+
+template <typename PIX>
+float
+clipboardPixelToLinear(PIX value,
+                       const Color::Lut* sourceLut)
+{
+    float normalized = Image::convertPixelDepth<PIX, float>(value);
+
+    return sourceLut ? sourceLut->fromColorSpaceFloatToLinearFloat(normalized) : normalized;
+}
+
+static U8
+clipboardFloatToByte(float value)
+{
+    if ( !std::isfinite(value) ) {
+        return value > 0.f ? 255 : 0;
+    }
+
+    return Color::floatToInt<256>(value);
+}
+
+template <typename PIX>
+QImage
+convertViewerImageForClipboard(const ImagePtr& image,
+                               DisplayChannelsEnum channels,
+                               const Color::Lut* sourceLut,
+                               const Color::Lut* displayLut,
+                               double gain,
+                               double offset,
+                               double gamma)
+{
+    const RectI bounds = image->getBounds();
+    if ( bounds.isNull() ) {
+        return QImage();
+    }
+
+    const bool premultiplied = image->getPremultiplication() == eImagePremultiplicationPremultiplied;
+    QImage output(bounds.width(), bounds.height(), QImage::Format_ARGB32);
+    if ( output.isNull() ) {
+        return QImage();
+    }
+    output.fill(Qt::transparent);
+
+    const int componentCount = (int)image->getComponentsCount();
+    int redOffset = 0;
+    int greenOffset = componentCount > 1 ? 1 : 0;
+    int blueOffset = componentCount > 2 ? 2 : 0;
+    switch (channels) {
+    case eDisplayChannelsG:
+        redOffset = greenOffset = blueOffset = 1;
+        break;
+    case eDisplayChannelsB:
+        redOffset = greenOffset = blueOffset = 2;
+        break;
+    case eDisplayChannelsA:
+        redOffset = greenOffset = blueOffset = componentCount > 3 ? 3 : 0;
+        break;
+    case eDisplayChannelsR:
+        redOffset = greenOffset = blueOffset = 0;
+        break;
+    case eDisplayChannelsRGB:
+    case eDisplayChannelsY:
+    case eDisplayChannelsMatte:
+    default:
+        break;
+    }
+
+    Image::ReadAccess access = image->getReadRights();
+    for (int y = bounds.y1; y < bounds.y2; ++y) {
+        const PIX* source = (const PIX*)access.pixelAt(bounds.x1, y);
+        QRgb* destination = (QRgb*)output.scanLine(bounds.y2 - 1 - y);
+        if (!source) {
+            continue;
+        }
+
+        for (int x = 0; x < bounds.width(); ++x) {
+            const PIX* pixel = source + x * componentCount;
+            const int safeRedOffset = redOffset < componentCount ? redOffset : 0;
+            const int safeGreenOffset = greenOffset < componentCount ? greenOffset : safeRedOffset;
+            const int safeBlueOffset = blueOffset < componentCount ? blueOffset : safeRedOffset;
+            float r = clipboardPixelToLinear(pixel[safeRedOffset], sourceLut);
+            float g = clipboardPixelToLinear(pixel[safeGreenOffset], sourceLut);
+            float b = clipboardPixelToLinear(pixel[safeBlueOffset], sourceLut);
+            float a = componentCount > 3
+                      ? Image::convertPixelDepth<PIX, float>(pixel[3])
+                      : 1.f;
+
+            // QImage::Format_ARGB32 stores straight color. Natron images may
+            // be premultiplied, so restore straight RGB before applying the
+            // display transform and placing the image on the clipboard.
+            if (premultiplied && a > 0.f) {
+                r /= a;
+                g /= a;
+                b /= a;
+            }
+
+            r = r * gain + offset;
+            g = g * gain + offset;
+            b = b * gain + offset;
+
+            if (channels == eDisplayChannelsY) {
+                r = 0.299f * r + 0.587f * g + 0.114f * b;
+                g = b = r;
+            }
+
+            if (displayLut) {
+                r = displayLut->toColorSpaceFloatFromLinearFloat(r);
+                g = displayLut->toColorSpaceFloatFromLinearFloat(g);
+                b = displayLut->toColorSpaceFloatFromLinearFloat(b);
+            }
+
+            if (gamma <= 0.) {
+                r = r >= 1.f ? 1.f : 0.f;
+                g = g >= 1.f ? 1.f : 0.f;
+                b = b >= 1.f ? 1.f : 0.f;
+            } else if (gamma != 1.) {
+                r = std::pow(r, 1. / gamma);
+                g = std::pow(g, 1. / gamma);
+                b = std::pow(b, 1. / gamma);
+            }
+
+            destination[x] = qRgba(clipboardFloatToByte(r),
+                                   clipboardFloatToByte(g),
+                                   clipboardFloatToByte(b),
+                                   clipboardFloatToByte(a));
+        }
+    }
+
+    return output;
+}
+
+} // namespace
+
+QImage
+ViewerGL::getLastRenderedImageForClipboard(int textureIndex,
+                                           bool* needsFullResolution) const
+{
+    assert(textureIndex == 0 || textureIndex == 1);
+    if (needsFullResolution) {
+        *needsFullResolution = false;
+    }
+
+    ImagePtr image = getLastRenderedImage(textureIndex);
+    if (!image) {
+        return QImage();
+    }
+    if (image->getMipmapLevel() != 0) {
+        if (needsFullResolution) {
+            *needsFullResolution = true;
+        }
+
+        return QImage();
+    }
+
+    const bool isColorPlane = image->getComponents().isColorPlane();
+    const ViewerColorSpaceEnum sourceColorSpace =
+        _imp->viewerTab->getGui()->getApp()->getDefaultColorSpaceForBitDepth( image->getBitDepth() );
+    const Color::Lut* sourceLut = isColorPlane ? ViewerInstance::lutFromColorspace(sourceColorSpace) : 0;
+    const Color::Lut* displayLut = isColorPlane ? ViewerInstance::lutFromColorspace(_imp->displayingImageLut) : 0;
+    if (sourceLut) {
+        sourceLut->validate();
+    }
+    if (displayLut) {
+        displayLut->validate();
+    }
+
+    const TextureInfo& texture = _imp->displayTextures[textureIndex];
+    const DisplayChannelsEnum channels = _imp->viewerTab->getInternalNode()->getChannels(textureIndex);
+    switch ( image->getBitDepth() ) {
+    case eImageBitDepthByte:
+        return convertViewerImageForClipboard<unsigned char>(image, channels, sourceLut, displayLut,
+                                                              texture.gain, texture.offset, texture.gamma);
+    case eImageBitDepthShort:
+        return convertViewerImageForClipboard<unsigned short>(image, channels, sourceLut, displayLut,
+                                                               texture.gain, texture.offset, texture.gamma);
+    case eImageBitDepthFloat:
+        return convertViewerImageForClipboard<float>(image, channels, sourceLut, displayLut,
+                                                      texture.gain, texture.offset, texture.gamma);
+    case eImageBitDepthHalf:
+    case eImageBitDepthNone:
+    default:
+        return QImage();
+    }
+}
+
 ImagePtr
 ViewerGL::getLastRenderedImageByMipmapLevel(int textureIndex,
                                             unsigned int mipmapLevel) const

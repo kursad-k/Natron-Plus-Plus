@@ -342,6 +342,8 @@ public Q_SLOTS:
 
     void refresh();
 
+    void copyCurrentImageToClipboard();
+
     void onViewsComboboxChanged(int index);
 
     void onEnableViewerRoIButtonToggle(bool);

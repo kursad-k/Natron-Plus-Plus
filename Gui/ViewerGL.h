@@ -35,6 +35,7 @@
 #include "Global/GLIncludes.h" //!<must be included before QGlWidget because of gl.h and glew.h
 
 #include <QSize>
+#include <QImage>
 
 #include <QOpenGLWidget>
 
@@ -425,6 +426,13 @@ public:
     ImagePtr getLastRenderedImage(int textureIndex) const;
 
     ImagePtr getLastRenderedImageByMipmapLevel(int textureIndex, unsigned int mipmapLevel) const;
+
+    /**
+     * @brief Converts the last full-resolution image for the requested input
+     * to a display-referred clipboard image. Returns a null image if no
+     * full-resolution frame is available.
+     */
+    QImage getLastRenderedImageForClipboard(int textureIndex, bool* needsFullResolution) const;
 
     /**
      * @brief Get the color of the currently displayed image at position x,y.

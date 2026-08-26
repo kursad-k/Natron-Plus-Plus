@@ -240,6 +240,9 @@ GuiApplicationManager::getIcon(PixmapEnum e,
         case NATRON_PIXMAP_VIEWER_REFRESH_ACTIVE:
             path = NATRON_IMAGES_PATH "refreshActive.png";
             break;
+        case NATRON_PIXMAP_VIEWER_COPY_IMAGE:
+            path = NATRON_IMAGES_PATH "viewer_copy_clipboard.xpm";
+            break;
         case NATRON_PIXMAP_VIEWER_ROI_ENABLED:
             path = NATRON_IMAGES_PATH "viewer_roiEnabled.png";
             break;

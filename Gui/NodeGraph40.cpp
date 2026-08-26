@@ -47,13 +47,21 @@ GCC_DIAG_ON(unused-parameter)
 
 #include <QApplication>
 #include <QClipboard>
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QImage>
 #include <QMimeData>
+#include <QSaveFile>
+#include <QUuid>
+#include <QUrl>
 
 #include "Engine/Node.h"
 #include "Engine/NodeGroup.h"
 #include "Engine/NodeSerialization.h"
 #include "Engine/RotoLayer.h"
 #include "Engine/Project.h"
+#include "Engine/StandardPaths.h"
 #include "Engine/ViewerInstance.h"
 
 #include "Gui/BackdropGui.h"
@@ -68,6 +76,51 @@ GCC_DIAG_ON(unused-parameter)
 #include "Global/QtCompat.h"
 
 NATRON_NAMESPACE_ENTER
+
+namespace {
+
+QString
+saveClipboardImage(const QImage& image)
+{
+    if ( image.isNull() ) {
+        return QString();
+    }
+
+    const QString directory = StandardPaths::writableLocation(StandardPaths::eStandardLocationData)
+                              + QLatin1String("/ClipboardImages");
+    if ( !QDir().mkpath(directory) ) {
+        return QString();
+    }
+
+    const QString timestamp = QDateTime::currentDateTimeUtc().toString( QLatin1String("yyyyMMdd-HHmmss") );
+    QString filename;
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        QString suffix = QUuid::createUuid().toString();
+        suffix.remove(QLatin1Char('{'));
+        suffix.remove(QLatin1Char('}'));
+        suffix.remove(QLatin1Char('-'));
+        filename = directory + QLatin1Char('/') + timestamp + QLatin1Char('-')
+                   + suffix.left(4) + QLatin1String(".png");
+        if ( !QFileInfo::exists(filename) ) {
+            break;
+        }
+        filename.clear();
+    }
+    if ( filename.isEmpty() ) {
+        return QString();
+    }
+
+    QSaveFile file(filename);
+    if ( !file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") || !file.commit() ) {
+        file.cancelWriting();
+        return QString();
+    }
+
+    return filename;
+}
+
+} // namespace
+
 void
 NodeGraph::togglePreviewsForSelectedNodes()
 {
@@ -177,24 +230,45 @@ NodeGraph::pasteNodeClipBoards(const QPointF& pos)
     QClipboard* clipboard = QApplication::clipboard();
     const QMimeData* mimedata = clipboard->mimeData();
 
-    if ( !mimedata->hasFormat( QLatin1String("text/plain") ) ) {
-        return false;
-    }
-    QByteArray data = mimedata->data( QLatin1String("text/plain") );
-    std::list<std::pair<std::string, NodeGuiPtr> > newNodes;
-    NodeClipBoard& cb = appPTR->getNodeClipBoard();
-    std::string s = QString::fromUtf8(data).toStdString();
-    try {
-        std::stringstream ss(s);
-        boost::archive::xml_iarchive iArchive(ss);
-        iArchive >> boost::serialization::make_nvp("Clipboard", cb);
-    } catch (...) {
-        return false;
+    if ( mimedata->hasFormat( QLatin1String("text/plain") ) ) {
+        QByteArray data = mimedata->data( QLatin1String("text/plain") );
+        NodeClipBoard cb;
+        std::string s = QString::fromUtf8(data).toStdString();
+        try {
+            std::stringstream ss(s);
+            boost::archive::xml_iarchive iArchive(ss);
+            iArchive >> boost::serialization::make_nvp("Clipboard", cb);
+        } catch (...) {
+            // Images copied by browsers and other applications may also carry
+            // text metadata. Give the image payload priority over the global
+            // filename/Python fallback when the text is not a Natron graph.
+        }
+
+        if ( !cb.isEmpty() ) {
+            std::list<std::pair<std::string, NodeGuiPtr> > newNodes;
+            _imp->pasteNodesInternal(cb, _imp->_root->mapFromScene(pos), true, &newNodes);
+
+            return true;
+        }
     }
 
-    _imp->pasteNodesInternal(cb, _imp->_root->mapFromScene(pos), true, &newNodes);
+    if ( mimedata->hasImage() ) {
+        const QString filename = saveClipboardImage( clipboard->image() );
+        if ( filename.isEmpty() ) {
+            Dialogs::errorDialog( tr("Paste Image").toStdString(),
+                                  tr("Natron could not save the clipboard image to its local data folder.").toStdString() );
 
-    return true;
+            return true;
+        }
+
+        QList<QUrl> urls;
+        urls.push_back( QUrl::fromLocalFile(filename) );
+        getGui()->handleOpenFilesFromUrls( urls, mapToGlobal( mapFromScene(pos) ) );
+
+        return true;
+    }
+
+    return false;
 }
 
 bool

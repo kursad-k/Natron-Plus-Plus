@@ -330,6 +330,17 @@ ViewerTab::ViewerTab(const std::list<NodeGuiPtr> & existingNodesContext,
     }
     _imp->firstRowLayout->addWidget(_imp->refreshButton);
 
+    _imp->copyImageButton = new Button(_imp->firstSettingsRow);
+    _imp->copyImageButton->setFocusPolicy(Qt::NoFocus);
+    _imp->copyImageButton->setFixedSize(buttonSize);
+    _imp->copyImageButton->setIconSize(buttonIconSize);
+    _imp->copyImageButton->setToolTip(
+        NATRON_NAMESPACE::convertFromPlainText(
+            tr("Copies Viewer input A at full resolution to the clipboard. "
+               "Viewer channels, gain, gamma and display color space are applied; overlays are excluded."),
+            NATRON_NAMESPACE::WhiteSpaceNormal) );
+    _imp->firstRowLayout->addWidget(_imp->copyImageButton);
+
     _imp->pauseButton = new Button(_imp->firstSettingsRow);
     _imp->pauseButton->setFocusPolicy(Qt::NoFocus);
     _imp->pauseButton->setFixedSize(buttonSize);
@@ -831,6 +842,7 @@ ViewerTab::ViewerTab(const std::list<NodeGuiPtr> & existingNodesContext,
     QPixmap pixNextIncr;
     QPixmap pixRefresh;
     QPixmap pixRefreshActive;
+    QPixmap pixCopyImage;
     QPixmap pixCenterViewer;
     QPixmap pixLoopMode;
     QPixmap pixClipToProjectEnabled;
@@ -859,6 +871,7 @@ ViewerTab::ViewerTab(const std::list<NodeGuiPtr> & existingNodesContext,
     appPTR->getIcon(NATRON_PIXMAP_PLAYER_NEXT_INCR, &pixNextIncr);
     appPTR->getIcon(NATRON_PIXMAP_VIEWER_REFRESH, &pixRefresh);
     appPTR->getIcon(NATRON_PIXMAP_VIEWER_REFRESH_ACTIVE, &pixRefreshActive);
+    appPTR->getIcon(NATRON_PIXMAP_VIEWER_COPY_IMAGE, &pixCopyImage);
     appPTR->getIcon(NATRON_PIXMAP_VIEWER_CENTER, &pixCenterViewer);
     appPTR->getIcon(NATRON_PIXMAP_PLAYER_LOOP_MODE, &pixLoopMode);
     appPTR->getIcon(NATRON_PIXMAP_VIEWER_CLIP_TO_PROJECT_ENABLED, &pixClipToProjectEnabled);
@@ -895,6 +908,7 @@ ViewerTab::ViewerTab(const std::list<NodeGuiPtr> & existingNodesContext,
     _imp->iconRefreshOff = QIcon(pixRefresh);
     _imp->iconRefreshOn = QIcon(pixRefreshActive);
     _imp->refreshButton->setIcon(_imp->iconRefreshOff);
+    _imp->copyImageButton->setIcon( QIcon(pixCopyImage) );
     _imp->centerViewerButton->setIcon( QIcon(pixCenterViewer) );
     _imp->playbackMode_Button->setIcon( QIcon(pixLoopMode) );
     _imp->playBackInputButton->setIcon( QIcon(pixInpoint) );
@@ -1057,6 +1071,7 @@ ViewerTab::ViewerTab(const std::list<NodeGuiPtr> & existingNodesContext,
     QObject::connect( _imp->playBackInputSpinbox, SIGNAL(valueChanged(double)), this, SLOT(onPlaybackInSpinboxValueChanged(double)) );
     QObject::connect( _imp->playBackOutputSpinbox, SIGNAL(valueChanged(double)), this, SLOT(onPlaybackOutSpinboxValueChanged(double)) );
     QObject::connect( _imp->refreshButton, SIGNAL(clicked()), this, SLOT(refresh()) );
+    QObject::connect( _imp->copyImageButton, SIGNAL(clicked()), this, SLOT(copyCurrentImageToClipboard()) );
     QObject::connect( _imp->pauseButton, SIGNAL(clicked(bool)), this, SLOT(onPauseViewerButtonClicked(bool)) );
     QObject::connect( _imp->centerViewerButton, SIGNAL(clicked()), this, SLOT(centerViewer()) );
     QObject::connect( _imp->viewerNode, SIGNAL(viewerDisconnected()), this, SLOT(disconnectViewer()) );

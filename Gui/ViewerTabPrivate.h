@@ -91,7 +91,10 @@ struct ViewerTabPrivate
     Button* fullFrameProcessingButton;
     Button* enableViewerRoI;
     Button* refreshButton;
+    Button* copyImageButton;
     Button* pauseButton;
+    bool copyImagePending;
+    bool restoreFullFrameAfterCopy;
     QIcon iconRefreshOff, iconRefreshOn;
     Button* activateRenderScale;
     bool renderScaleActive;

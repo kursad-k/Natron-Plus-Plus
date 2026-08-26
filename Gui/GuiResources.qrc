@@ -221,6 +221,7 @@
         <file>Resources/Images/redo.png</file>
         <file>Resources/Images/redo_grayscale.png</file>
         <file>Resources/Images/refresh.png</file>
+        <file>Resources/Images/viewer_copy_clipboard.xpm</file>
         <file>Resources/Images/refreshActive.png</file>
         <file>Resources/Images/removeFeather.png</file>
         <file>Resources/Images/removeKF.png</file>

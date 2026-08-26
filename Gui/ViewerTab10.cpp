@@ -31,6 +31,7 @@
 #include <QDebug>
 
 #include <QApplication>
+#include <QClipboard>
 GCC_DIAG_UNUSED_PRIVATE_FIELD_OFF
 // /opt/local/include/QtGui/qmime.h:119:10: warning: private field 'type' is not used [-Wunused-private-field]
 #include <QKeyEvent>
@@ -356,6 +357,11 @@ ViewerTab::onEngineStopped()
             getGui()->refreshAllTimeEvaluationParams(true);
         }
     }
+
+    if (_imp->copyImagePending &&
+        !_imp->viewerNode->getRenderEngine()->hasThreadsWorking()) {
+        copyCurrentImageToClipboard();
+    }
 }
 
 void
@@ -430,6 +436,54 @@ ViewerTab::refresh()
     Qt::KeyboardModifiers m = qApp->keyboardModifiers();
 
     refresh( m.testFlag(Qt::ShiftModifier) && m.testFlag(Qt::ControlModifier) );
+}
+
+void
+ViewerTab::copyCurrentImageToClipboard()
+{
+    bool needsFullResolution = false;
+    const QImage image = _imp->viewer->getLastRenderedImageForClipboard(0, &needsFullResolution);
+    if ( !image.isNull() ) {
+        QApplication::clipboard()->setImage(image);
+
+        const bool restoreFullFrame = _imp->copyImagePending && _imp->restoreFullFrameAfterCopy;
+        _imp->copyImagePending = false;
+        _imp->restoreFullFrameAfterCopy = false;
+        _imp->copyImageButton->setEnabled(true);
+        if (restoreFullFrame) {
+            _imp->fullFrameProcessingButton->setChecked(false);
+            onFullFrameButtonToggle(false);
+        }
+
+        return;
+    }
+
+    if (_imp->copyImagePending) {
+        const bool restoreFullFrame = _imp->restoreFullFrameAfterCopy;
+        _imp->copyImagePending = false;
+        _imp->restoreFullFrameAfterCopy = false;
+        _imp->copyImageButton->setEnabled(true);
+        if (restoreFullFrame) {
+            _imp->fullFrameProcessingButton->setChecked(false);
+            onFullFrameButtonToggle(false);
+        }
+        Dialogs::errorDialog(
+            tr("Copy Viewer Image").toStdString(),
+            tr("Natron could not produce a full-resolution clipboard image. "
+               "Disable Draft/Auto Proxy mode and try again.").toStdString() );
+
+        return;
+    }
+
+    _imp->copyImagePending = true;
+    _imp->restoreFullFrameAfterCopy = !isFullFrameProcessingEnabled();
+    _imp->copyImageButton->setEnabled(false);
+    if (_imp->restoreFullFrameAfterCopy) {
+        _imp->fullFrameProcessingButton->setChecked(true);
+        onFullFrameButtonToggle(true);
+    } else {
+        refresh(false);
+    }
 }
 
 void
