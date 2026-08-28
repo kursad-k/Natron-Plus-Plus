@@ -52,6 +52,7 @@
 #include "Gui/DopeSheetEditor.h"
 #include "Gui/Gui.h"
 #include "Gui/InfoViewerWidget.h"
+#include "Gui/Label.h"
 #include "Gui/LineEdit.h"
 #include "Gui/GuiAppInstance.h"
 #include "Gui/NodeGraph.h"
@@ -64,6 +65,22 @@
 
 
 NATRON_NAMESPACE_ENTER
+
+namespace {
+
+QString
+formatViewerRenderTime(qint64 elapsedMilliseconds)
+{
+    if (elapsedMilliseconds < 1000) {
+        return QObject::tr("%1 ms").arg(elapsedMilliseconds);
+    }
+    if (elapsedMilliseconds < 10000) {
+        return QObject::tr("%1 s").arg(elapsedMilliseconds / 1000., 0, 'f', 2);
+    }
+    return QObject::tr("%1 s").arg(elapsedMilliseconds / 1000., 0, 'f', 1);
+}
+
+}
 
 void
 ViewerTab::onInputChanged(int inputNb)
@@ -760,8 +777,71 @@ ViewerTab::refreshViewerRenderingState()
 
     if (value >= 1) {
         _imp->refreshButton->setIcon(_imp->iconRefreshOn);
+        if (!_imp->processingTimingActive) {
+            _imp->processingStatusClearTimer.stop();
+            _imp->processingElapsedTimer.start();
+            _imp->processingTimingActive = true;
+            _imp->processingPercent = -1;
+            _imp->processingStatusUpdateTimer.start();
+        }
+        onProcessingStatusTick();
     } else {
         _imp->refreshButton->setIcon(_imp->iconRefreshOff);
+        if (_imp->processingTimingActive) {
+            const qint64 elapsedMilliseconds = _imp->processingElapsedTimer.elapsed();
+            _imp->processingTimingActive = false;
+            _imp->processingStatusUpdateTimer.stop();
+            _imp->processingProgressLabel->setText( tr("Done \u2014 %1").arg(formatViewerRenderTime(elapsedMilliseconds)) );
+            _imp->processingProgressLabel->show();
+            _imp->processingStatusClearTimer.start();
+        }
+    }
+}
+
+void
+ViewerTab::onProcessingProgressStarted()
+{
+    if ( _imp->viewerNode->getNode()->getIsNodeRenderingCounter() >= 1 ) {
+        refreshViewerRenderingState();
+    }
+}
+
+void
+ViewerTab::onProcessingProgressChanged(double progress)
+{
+    if ( _imp->viewerNode->getNode()->getIsNodeRenderingCounter() < 1 ) {
+        return;
+    }
+    _imp->processingPercent = qBound(0, qRound(progress * 100.), 100);
+    onProcessingStatusTick();
+}
+
+void
+ViewerTab::onProcessingProgressEnded()
+{
+    refreshViewerRenderingState();
+}
+
+void
+ViewerTab::onProcessingStatusTick()
+{
+    if (!_imp->processingTimingActive) {
+        return;
+    }
+    const QString elapsed = formatViewerRenderTime( _imp->processingElapsedTimer.elapsed() );
+    if (_imp->processingPercent >= 0) {
+        _imp->processingProgressLabel->setText( tr("Rendering %1% \u2014 %2").arg(_imp->processingPercent).arg(elapsed) );
+    } else {
+        _imp->processingProgressLabel->setText( tr("Rendering\u2026 %1").arg(elapsed) );
+    }
+    _imp->processingProgressLabel->show();
+}
+
+void
+ViewerTab::onProcessingStatusClearTimeout()
+{
+    if (!_imp->processingTimingActive) {
+        _imp->processingProgressLabel->hide();
     }
 }
 

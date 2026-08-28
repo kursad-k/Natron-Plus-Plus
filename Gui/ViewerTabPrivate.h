@@ -34,6 +34,7 @@
 CLANG_DIAG_OFF(deprecated)
 CLANG_DIAG_OFF(uninitialized)
 #include <QMutex>
+#include <QElapsedTimer>
 #include <QTimer>
 CLANG_DIAG_ON(deprecated)
 CLANG_DIAG_ON(uninitialized)
@@ -110,6 +111,12 @@ struct ViewerTabPrivate
     Button* toggleGainButton;
     SpinBox* gainBox;
     ScaleSliderQWidget* gainSlider;
+    Label* processingProgressLabel;
+    QElapsedTimer processingElapsedTimer;
+    QTimer processingStatusUpdateTimer;
+    QTimer processingStatusClearTimer;
+    bool processingTimingActive;
+    int processingPercent;
     double lastFstopValue;
     Button* autoContrast;
     SpinBox* gammaBox;

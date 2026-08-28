@@ -411,6 +411,12 @@ public Q_SLOTS:
 
     void refreshViewerRenderingState();
 
+    void onProcessingProgressStarted();
+    void onProcessingProgressChanged(double progress);
+    void onProcessingProgressEnded();
+    void onProcessingStatusTick();
+    void onProcessingStatusClearTimeout();
+
     void setTurboButtonDown(bool down);
 
     void onClipPreferencesChanged();

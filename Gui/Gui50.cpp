@@ -182,19 +182,24 @@ Gui::progressStart(const NodePtr& node,
                    bool canCancel)
 {
     _imp->_progressPanel->progressStart(node, message, messageid, canCancel);
+    Q_EMIT viewerProcessingProgressStarted();
 }
 
 void
 Gui::progressEnd(const NodePtr& node)
 {
     _imp->_progressPanel->endTask(node);
+    Q_EMIT viewerProcessingProgressEnded();
 }
 
 bool
 Gui::progressUpdate(const NodePtr& node,
                     double t)
 {
-    return _imp->_progressPanel->updateTask(node, t);
+    const bool keepGoing = _imp->_progressPanel->updateTask(node, t);
+    Q_EMIT viewerProcessingProgressChanged(t);
+
+    return keepGoing;
 }
 
 void

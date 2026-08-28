@@ -559,6 +559,21 @@ ViewerTab::ViewerTab(const std::list<NodeGuiPtr> & existingNodesContext,
     QObject::connect( _imp->pickerButton, SIGNAL(clicked(bool)), this, SLOT(onPickerButtonClicked(bool)) );
 
     _imp->secondRowLayout->addWidget(_imp->pickerButton);
+
+    _imp->processingProgressLabel = new Label(_imp->secondSettingsRow);
+    _imp->processingProgressLabel->setFixedWidth(220);
+    _imp->processingProgressLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    _imp->processingProgressLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    _imp->processingProgressLabel->setStyleSheet( QString::fromUtf8("QLabel { color: #3d8ed0; font-weight: 600; padding-left: 6px; padding-right: 6px; }") );
+    _imp->processingProgressLabel->setToolTip( NATRON_NAMESPACE::convertFromPlainText(tr("Shows genuine plug-in progress when available and the measured Viewer processing time. The completed time remains visible for five seconds."), NATRON_NAMESPACE::WhiteSpaceNormal) );
+    _imp->processingProgressLabel->hide();
+    _imp->secondRowLayout->addWidget(_imp->processingProgressLabel);
+
+    _imp->processingStatusUpdateTimer.setInterval(100);
+    _imp->processingStatusClearTimer.setInterval(5000);
+    _imp->processingStatusClearTimer.setSingleShot(true);
+    QObject::connect( &_imp->processingStatusUpdateTimer, SIGNAL(timeout()), this, SLOT(onProcessingStatusTick()) );
+    QObject::connect( &_imp->processingStatusClearTimer, SIGNAL(timeout()), this, SLOT(onProcessingStatusClearTimeout()) );
     /*=============================================*/
 
     /*OpenGL viewer*/
@@ -1078,6 +1093,9 @@ ViewerTab::ViewerTab(const std::list<NodeGuiPtr> & existingNodesContext,
     QObject::connect( _imp->fpsBox, SIGNAL(valueChanged(double)), this, SLOT(onSpinboxFpsChanged(double)) );
     QObject::connect( engine.get(), SIGNAL(renderFinished(int)), this, SLOT(onEngineStopped()) );
     QObject::connect( engine.get(), SIGNAL(renderStarted(bool)), this, SLOT(onEngineStarted(bool)) );
+    QObject::connect( gui, SIGNAL(viewerProcessingProgressStarted()), this, SLOT(onProcessingProgressStarted()), Qt::QueuedConnection );
+    QObject::connect( gui, SIGNAL(viewerProcessingProgressChanged(double)), this, SLOT(onProcessingProgressChanged(double)), Qt::QueuedConnection );
+    QObject::connect( gui, SIGNAL(viewerProcessingProgressEnded()), this, SLOT(onProcessingProgressEnded()), Qt::QueuedConnection );
 
     _imp->mustSetUpPlaybackButtonsTimer.setSingleShot(true);
     QObject::connect( &_imp->mustSetUpPlaybackButtonsTimer, SIGNAL(timeout()), this, SLOT(onSetDownPlaybackButtonsTimeout()) );

@@ -549,6 +549,11 @@ Q_SIGNALS:
 
     void s_doProgressUpdateOnMainThread(KnobHolder* effect, double t);
 
+    /// Forward genuine plug-in progress to busy Viewer tabs.
+    void viewerProcessingProgressStarted();
+    void viewerProcessingProgressChanged(double progress);
+    void viewerProcessingProgressEnded();
+
     void s_showLogOnMainThread();
 
 public Q_SLOTS:
