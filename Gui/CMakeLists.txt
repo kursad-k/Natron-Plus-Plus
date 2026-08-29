@@ -21,6 +21,15 @@ file(GLOB NatronEngine_HEADERS ../Engine/*.h)
 file(GLOB NatronGui_HEADERS *.h)
 file(GLOB NatronGui_SOURCES *.cpp)
 
+set(NATRON_BUILD_TIMESTAMP_HEADER ${CMAKE_CURRENT_BINARY_DIR}/BuildTimestamp.h)
+add_custom_target(NatronBuildTimestamp ALL
+    COMMAND ${CMAKE_COMMAND}
+        -DOUTPUT_FILE=${NATRON_BUILD_TIMESTAMP_HEADER}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/GenerateBuildTimestamp.cmake
+    BYPRODUCTS ${NATRON_BUILD_TIMESTAMP_HEADER}
+    VERBATIM
+)
+
 set(PYGUI_OUT ${CMAKE_CURRENT_BINARY_DIR}/Qt${QT_VERSION_MAJOR})
 set(PYGUI_INCLUDE_DIRS . .. ../Engine ../Global ../libs/OpenFX/include)
 list(APPEND PYGUI_INCLUDE_DIRS ${PYSIDE_INCLUDE_DIRS} ${PYSIDE_INCLUDE_DIRS}/QtCore
@@ -61,6 +70,7 @@ list(APPEND NatronGui_SOURCES
     GuiResources.qrc
 )
 add_library(NatronGui STATIC ${NatronGui_HEADERS} ${NatronGui_SOURCES})
+add_dependencies(NatronGui NatronBuildTimestamp)
 target_link_libraries(NatronGui
     PUBLIC
         ${SHIBOKEN_LIB}
@@ -88,6 +98,7 @@ target_include_directories(NatronGui
         ../libs/SequenceParsing
         ../libs/qhttpserver/src
         ${CMAKE_BINARY_DIR}/Engine/Qt${QT_VERSION_MAJOR}/NatronEngine
+        ${CMAKE_CURRENT_BINARY_DIR}
 )
 target_compile_definitions(NatronGui
     PRIVATE

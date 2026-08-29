@@ -45,6 +45,7 @@ CLANG_DIAG_ON(deprecated)
 
 #include "Global/GlobalDefines.h"
 #include "Global/GitVersion.h"
+#include "BuildTimestamp.h"
 
 #include "Engine/AppManager.h"
 #include "Engine/OSGLContext.h"
@@ -125,6 +126,9 @@ AboutWindow::AboutWindow(QWidget* parent)
 #endif
         }
     }
+    aboutText.append( QString::fromUtf8("<p>%1: %2</p>")
+                      .arg( tr("Build time") )
+                      .arg( QString::fromUtf8(NATRON_BUILD_TIMESTAMP) ) );
     {
         QString licenseStr;
         QFile license( QString::fromUtf8(":LICENSE_SHORT.txt") );
