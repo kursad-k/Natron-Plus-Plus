@@ -52,6 +52,7 @@ GCC_DIAG_ON(unused-parameter)
 #include <QFileInfo>
 #include <QImage>
 #include <QMimeData>
+#include <QPixmap>
 #include <QSaveFile>
 #include <QUuid>
 #include <QUrl>
@@ -78,6 +79,29 @@ GCC_DIAG_ON(unused-parameter)
 NATRON_NAMESPACE_ENTER
 
 namespace {
+
+QImage
+imageFromMimeData(const QMimeData* mimeData)
+{
+    if ( !mimeData || !mimeData->hasImage() ) {
+        return QImage();
+    }
+
+    // Read the pixels from the same QMimeData snapshot that was inspected by
+    // the paste handler. On Windows, clipboard images may be rendered lazily;
+    // asking QClipboard for the image again can resolve a different provider
+    // state. Detach the result immediately so Natron owns the pixel storage.
+    const QVariant imageData = mimeData->imageData();
+    QImage image = qvariant_cast<QImage>(imageData);
+    if ( image.isNull() ) {
+        const QPixmap pixmap = qvariant_cast<QPixmap>(imageData);
+        if ( !pixmap.isNull() ) {
+            image = pixmap.toImage();
+        }
+    }
+
+    return image.copy();
+}
 
 QString
 saveClipboardImage(const QImage& image)
@@ -228,32 +252,16 @@ bool
 NodeGraph::pasteNodeClipBoards(const QPointF& pos)
 {
     QClipboard* clipboard = QApplication::clipboard();
-    const QMimeData* mimedata = clipboard->mimeData();
-
-    if ( mimedata->hasFormat( QLatin1String("text/plain") ) ) {
-        QByteArray data = mimedata->data( QLatin1String("text/plain") );
-        NodeClipBoard cb;
-        std::string s = QString::fromUtf8(data).toStdString();
-        try {
-            std::stringstream ss(s);
-            boost::archive::xml_iarchive iArchive(ss);
-            iArchive >> boost::serialization::make_nvp("Clipboard", cb);
-        } catch (...) {
-            // Images copied by browsers and other applications may also carry
-            // text metadata. Give the image payload priority over the global
-            // filename/Python fallback when the text is not a Natron graph.
-        }
-
-        if ( !cb.isEmpty() ) {
-            std::list<std::pair<std::string, NodeGuiPtr> > newNodes;
-            _imp->pasteNodesInternal(cb, _imp->_root->mapFromScene(pos), true, &newNodes);
-
-            return true;
-        }
+    const QMimeData* mimedata = clipboard->mimeData(QClipboard::Clipboard);
+    if (!mimedata) {
+        return false;
     }
 
+    // Image providers commonly publish text alongside their pixels. Decode
+    // the image first so requesting delayed text data cannot affect the image
+    // payload subsequently returned by the native clipboard provider.
     if ( mimedata->hasImage() ) {
-        const QString filename = saveClipboardImage( clipboard->image() );
+        const QString filename = saveClipboardImage( imageFromMimeData(mimedata) );
         if ( filename.isEmpty() ) {
             Dialogs::errorDialog( tr("Paste Image").toStdString(),
                                   tr("Natron could not save the clipboard image to its local data folder.").toStdString() );
@@ -266,6 +274,25 @@ NodeGraph::pasteNodeClipBoards(const QPointF& pos)
         getGui()->handleOpenFilesFromUrls( urls, mapToGlobal( mapFromScene(pos) ) );
 
         return true;
+    }
+
+    if ( mimedata->hasFormat( QLatin1String("text/plain") ) ) {
+        QByteArray data = mimedata->data( QLatin1String("text/plain") );
+        NodeClipBoard cb;
+        std::string s = QString::fromUtf8(data).toStdString();
+        try {
+            std::stringstream ss(s);
+            boost::archive::xml_iarchive iArchive(ss);
+            iArchive >> boost::serialization::make_nvp("Clipboard", cb);
+        } catch (...) {
+        }
+
+        if ( !cb.isEmpty() ) {
+            std::list<std::pair<std::string, NodeGuiPtr> > newNodes;
+            _imp->pasteNodesInternal(cb, _imp->_root->mapFromScene(pos), true, &newNodes);
+
+            return true;
+        }
     }
 
     return false;

@@ -4261,9 +4261,41 @@ ViewerGL::getLastRenderedImageForClipboard(int textureIndex,
         *needsFullResolution = false;
     }
 
-    ImagePtr image = getLastRenderedImage(textureIndex);
-    if (!image) {
-        return QImage();
+    ImagePtr image;
+    {
+        QMutexLocker lock(&_imp->lastRenderedImageMutex);
+        const TextureInfo& texture = _imp->displayTextures[textureIndex];
+        if (texture.lastRenderedTiles.empty()) {
+            return QImage();
+        }
+
+        // Partial updates are composited only in OpenGL and are not reflected
+        // in lastRenderedTiles. A fresh full-frame render is required before
+        // exporting, otherwise the clipboard can miss the latest ROI update.
+        if (!_imp->partialUpdateTextures.empty()) {
+            if (needsFullResolution) {
+                *needsFullResolution = true;
+            }
+
+            return QImage();
+        }
+
+        image = texture.lastRenderedTiles[0];
+        const unsigned int displayedMipmap = texture.mipmapLevel;
+        const ImagePtr displayedImage = displayedMipmap < texture.lastRenderedTiles.size()
+                                        ? texture.lastRenderedTiles[displayedMipmap]
+                                        : ImagePtr();
+
+        // A full-resolution tile can outlive a later proxy render. Reuse it
+        // only when its ImageKey identifies the same frame, view, graph state,
+        // draft state and input scale as the image currently on screen.
+        if (!image || !displayedImage || !(image->getKey() == displayedImage->getKey())) {
+            if (needsFullResolution) {
+                *needsFullResolution = true;
+            }
+
+            return QImage();
+        }
     }
     if (image->getMipmapLevel() != 0) {
         if (needsFullResolution) {
