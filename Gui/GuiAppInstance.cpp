@@ -373,6 +373,9 @@ GuiAppInstance::loadInternal(const CLArgs& cl,
 
     if ( cl.getScriptFilename().isEmpty() || !info.exists() ) {
         getProject()->createViewer();
+        // The default layout is restored before Viewer1 is created. Defer the
+        // initial graph framing until the restored panes have their final size.
+        _imp->_gui->centerAllNodeGraphsWithTimer();
         execOnProjectCreatedCallback();
 
         const QString& imageFile = cl.getImageFilename();

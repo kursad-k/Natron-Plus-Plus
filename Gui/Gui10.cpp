@@ -304,7 +304,8 @@ Gui::exportLayout()
 
 
         FStreamsSupport::ofstream ofile;
-        FStreamsSupport::open(&ofile, filename);
+        FStreamsSupport::open(&ofile, filename,
+                              std::ios_base::out | std::ios_base::trunc);
         if (!ofile) {
             Dialogs::errorDialog( tr("Error").toStdString()
                                   , tr("Failed to open file ").toStdString() + filename, false );
