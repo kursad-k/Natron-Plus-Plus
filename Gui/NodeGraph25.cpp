@@ -187,9 +187,44 @@ NodeGraph::event(QEvent* e)
     return QGraphicsView::event(e);
 }
 
+QPointF
+NodeGraph::getPreferredNodeCreationPosition() const
+{
+    const QRect graphViewport = visibleWidgetRect();
+    if (!_imp->_lastMousePos.isNull() && graphViewport.contains(_imp->_lastMousePos)) {
+        return mapToScene(_imp->_lastMousePos);
+    }
+    return visibleSceneRect().center();
+}
+
+NodePtr
+NodeGraph::createNodeFromSearchCandidate(const QString& pluginID,
+                                         int majorVersion,
+                                         const QPointF& scenePosition)
+{
+    if (pluginID.isEmpty() || !getGroup()) {
+        return NodePtr();
+    }
+
+    const PluginsMap& allPlugins = appPTR->getPluginsList();
+    if (allPlugins.find(pluginID.toStdString()) == allPlugins.end()) {
+        return NodePtr();
+    }
+
+    CreateNodeArgs args(pluginID.toStdString(), getGroup());
+    args.setProperty<double>(kCreateNodeArgsPropNodeInitialPosition, scenePosition.x(), 0);
+    args.setProperty<double>(kCreateNodeArgsPropNodeInitialPosition, scenePosition.y(), 1);
+    args.setProperty<int>(kCreateNodeArgsPropPluginVersion, majorVersion, 0);
+    return getGui()->getApp()->createNode(args);
+}
+
 void
 NodeGraph::popCreateNodeDialog()
 {
+    const QPoint cursorInGraph = mapFromGlobal(QCursor::pos());
+    _imp->_pendingNodeCreationPosition = visibleWidgetRect().contains(cursorInGraph)
+                                             ? mapToScene(cursorInGraph)
+                                             : visibleSceneRect().center();
     NodeCreationDialog* nodeCreation = new NodeCreationDialog(_imp->_lastNodeCreatedName, this);
 
     ///This allows us to have a non-modal dialog: when the user clicks outside of the dialog,
@@ -208,16 +243,10 @@ NodeGraph::onCreateNodeDialogFinished(bool accepted)
         QString res = dialog->getNodeName(&major);
 
         if (accepted) {
-            _imp->_lastNodeCreatedName = res;
-            const PluginsMap & allPlugins = appPTR->getPluginsList();
-            PluginsMap::const_iterator found = allPlugins.find( res.toStdString() );
-            if ( found != allPlugins.end() ) {
-                QPointF posHint = mapToScene( mapFromGlobal( QCursor::pos() ) );
-                CreateNodeArgs args( res.toStdString(), getGroup() );
-                args.setProperty<double>(kCreateNodeArgsPropNodeInitialPosition, posHint.x(), 0);
-                args.setProperty<double>(kCreateNodeArgsPropNodeInitialPosition, posHint.y(), 1);
-                args.setProperty<int>(kCreateNodeArgsPropPluginVersion, major, 0);
-                getGui()->getApp()->createNode(args);
+            NodePtr created = createNodeFromSearchCandidate(res, major, _imp->_pendingNodeCreationPosition);
+            if (created) {
+                _imp->_lastNodeCreatedName = res;
+                dialog->recordUse(res, major);
             }
         }
 

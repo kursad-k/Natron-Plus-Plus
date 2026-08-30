@@ -63,6 +63,7 @@ NodeGraphPrivate::NodeGraphPrivate(NodeGraph* p,
     , _nodesTrash()
     , _nodeCreationShortcutEnabled(false)
     , _lastNodeCreatedName()
+    , _pendingNodeCreationPosition()
     , _root(NULL)
     , _nodeRoot(NULL)
     , _cacheSizeText(NULL)

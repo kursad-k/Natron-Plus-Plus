@@ -190,6 +190,7 @@ class NodeGraphPixmapItem;
 class NodeGraphRectItem;
 class NodeGraphTextItem;
 class NodeGui;
+class NodeSearchPanel;
 class NodeGuiI;
 class NodeGuiIndicator;
 class NodeGuiSerialization;

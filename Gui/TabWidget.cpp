@@ -70,6 +70,7 @@ CLANG_DIAG_ON(deprecated)
 #include "Gui/Histogram.h"
 #include "Gui/Menu.h"
 #include "Gui/NodeGraph.h"
+#include "Gui/NodeSearchPanel.h"
 #include "Gui/PropertiesBinWrapper.h"
 #include "Gui/PythonPanels.h"
 #include "Gui/RegisteredTabs.h"
@@ -439,6 +440,7 @@ TabWidget::createMenu()
     menu.addAction( tr("Properties bin here"), this, SLOT(movePropertiesBinHere()) );
     menu.addAction( tr("Script editor here"), this, SLOT(moveScriptEditorHere()) );
     menu.addAction( tr("Progress Panel here"), this, SLOT(moveProgressPanelHere()) );
+    menu.addAction( tr("Node Search here"), this, SLOT(moveNodeSearchPanelHere()) );
 
 
     std::map<NATRON_PYTHON_NAMESPACE::PyPanel*, std::string> userPanels = _imp->gui->getPythonPanels();
@@ -872,6 +874,12 @@ void
 TabWidget::moveProgressPanelHere()
 {
     moveTab(_imp->gui->getProgressPanel(), _imp->gui->getProgressPanel(), this);
+}
+
+void
+TabWidget::moveNodeSearchPanelHere()
+{
+    moveTab(_imp->gui->getNodeSearchPanel(), _imp->gui->getNodeSearchPanel(), this);
 }
 
 TabWidget*

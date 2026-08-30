@@ -173,6 +173,7 @@ public:
     ///The curve editor.
     CurveEditor *_curveEditor;
     ProgressPanel* _progressPanel;
+    NodeSearchPanel* _nodeSearchPanel;
 
     // The dope sheet
     DopeSheetEditor *_dopeSheetEditor;
@@ -284,6 +285,8 @@ public:
     void createScriptEditorGui();
 
     void createProgressPanelGui();
+
+    void createNodeSearchPanelGui();
 
     ///If there's only 1 non-floating pane in the main window, return it, otherwise returns NULL
     TabWidget* getOnly1NonFloatingPane(int & count) const;

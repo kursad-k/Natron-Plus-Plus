@@ -155,6 +155,8 @@ SOURCES += \
     NewLayerDialog.cpp \
     NodeBackdropSerialization.cpp \
     NodeCreationDialog.cpp \
+    NodeCreationSearchWidget.cpp \
+    NodeSearchPanel.cpp \
     NodeGraph.cpp \
     NodeGraph05.cpp \
     NodeGraph10.cpp \
@@ -302,6 +304,8 @@ HEADERS += \
     NodeBackdropSerialization.h \
     NodeClipBoard.h \
     NodeCreationDialog.h \
+    NodeSearchPanel.h \
+    NodeCreationSearchWidget.h \
     NodeGraph.h \
     NodeGraphPrivate.h \
     NodeGraphRectItem.h \

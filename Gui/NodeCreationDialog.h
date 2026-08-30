@@ -37,6 +37,10 @@ CLANG_DIAG_ON(uninitialized)
 #include "Gui/LineEdit.h"
 #include "Gui/GuiFwd.h"
 
+QT_BEGIN_NAMESPACE
+class QCloseEvent;
+QT_END_NAMESPACE
+
 NATRON_NAMESPACE_ENTER
 
 struct CompleterLineEditPrivate;
@@ -101,6 +105,7 @@ public:
     QString getNodeName(int *major) const;
 
     void finish(bool accepted);
+    void recordUse(const QString& pluginID, int majorVersion);
 
 Q_SIGNALS:
 
@@ -110,9 +115,14 @@ Q_SIGNALS:
     // completelerlineedit can make Qt crash.
     void dialogFinished(bool accepted);
 
+private Q_SLOTS:
+
+    void onNodeChosen(const QString& pluginID, int majorVersion);
+
 private:
 
     virtual void changeEvent(QEvent* e) OVERRIDE FINAL;
+    virtual void closeEvent(QCloseEvent* e) OVERRIDE FINAL;
     virtual void keyPressEvent(QKeyEvent* e) OVERRIDE FINAL;
     std::unique_ptr<NodeCreationDialogPrivate> _imp;
 };

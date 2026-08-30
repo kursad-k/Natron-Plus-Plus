@@ -29,6 +29,9 @@
 
 CLANG_DIAG_OFF(deprecated)
 CLANG_DIAG_OFF(uninitialized)
+#include <QCloseEvent>
+#include <QHBoxLayout>
+#include <QSizeGrip>
 #include <QVBoxLayout>
 #include <QStringList>
 #include <QKeyEvent>
@@ -46,6 +49,7 @@ CLANG_DIAG_ON(uninitialized)
 
 #include "Engine/AppManager.h"
 #include "Engine/Plugin.h"
+#include "Gui/NodeCreationSearchWidget.h"
 #include "Gui/LineEdit.h"
 #include "Gui/GuiApplicationManager.h"
 
@@ -328,41 +332,19 @@ CompleterLineEdit::showCompleter()
 struct NodeCreationDialogPrivate
 {
     QVBoxLayout* layout;
-    CompleterLineEdit* textEdit;
-    PluginsMap items;
+    NodeCreationSearchWidget* searchWidget;
+    QString selectedPluginID;
+    int selectedMajorVersion;
     bool isFinished;
 
     NodeCreationDialogPrivate()
         : layout(NULL)
-        , textEdit(NULL)
-        , items( appPTR->getPluginsList() )
+        , searchWidget(NULL)
+        , selectedMajorVersion(-1)
         , isFinished(false)
     {
     }
 };
-
-static int
-getPluginWeight(const QString& pluginID,
-                int majVersion)
-{
-    QSettings settings( QString::fromUtf8(NATRON_ORGANIZATION_NAME), QString::fromUtf8(NATRON_APPLICATION_NAME) );
-    QString propName( pluginID + QString::number(majVersion) + QString::fromUtf8("_tab_weight") );
-    int curValue = settings.value( propName, QVariant(0) ).toInt();
-
-    return curValue;
-}
-
-static void
-incrementPluginWeight(const QString& pluginID,
-                      int majVersion)
-{
-    QSettings settings( QString::fromUtf8(NATRON_ORGANIZATION_NAME), QString::fromUtf8(NATRON_APPLICATION_NAME) );
-    QString propName( pluginID + QString::number(majVersion) + QString::fromUtf8("_tab_weight") );
-    int curValue = settings.value( propName, QVariant(0) ).toInt();
-
-    ++curValue;
-    settings.setValue( propName, QVariant(curValue) );
-}
 
 NodeCreationDialog::NodeCreationDialog(const QString& initialFilter,
                                        QWidget* parent)
@@ -373,87 +355,48 @@ NodeCreationDialog::NodeCreationDialog(const QString& initialFilter,
     setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint);
     setObjectName( QString::fromUtf8("nodeCreationDialog") );
     setAttribute(Qt::WA_DeleteOnClose, true);
+
     _imp->layout = new QVBoxLayout(this);
-    _imp->layout->setContentsMargins(0, 0, 0, 0);
+    _imp->layout->setContentsMargins(4, 4, 4, 4);
+    _imp->layout->setSpacing(2);
 
-
-    CompleterLineEdit::PluginsNamesMap pluginsMap;
-    QString initialFilterName;
-    std::string stdInitialFilter = initialFilter.toStdString();
-    int i = 0;
-    for (PluginsMap::iterator it = _imp->items.begin(); it != _imp->items.end(); ++it) {
-        if ( it->second.empty() ) {
-            continue;
-        }
-
-
-        if (it->second.size() == 1) {
-            std::pair<QString, QString> idNamePair;
-            Plugin* p = ( *it->second.begin() );
-            if ( !p->getIsUserCreatable() ) {
-                continue;
-            }
-
-            idNamePair.second = p->generateUserFriendlyPluginID();
-
-            int indexOfBracket = idNamePair.second.lastIndexOf( QString::fromUtf8("  [") );
-            if (indexOfBracket != -1) {
-                idNamePair.first = idNamePair.second.left(indexOfBracket);
-            }
-
-            int weight = getPluginWeight( p->getPluginID(), p->getMajorVersion() );
-            pluginsMap.insert( std::make_pair(weight, idNamePair) );
-
-            if (it->first == stdInitialFilter) {
-                initialFilterName = idNamePair.first;
-            }
-            ++i;
-        } else {
-            QString bestMajorName;
-            for (PluginVersionsOrdered::reverse_iterator it2 = it->second.rbegin(); it2 != it->second.rend(); ++it2) {
-                if ( !(*it2)->getIsUserCreatable() ) {
-                    continue;
-                }
-                std::pair<QString, QString> idNamePair;
-                if ( it2 == it->second.rbegin() ) {
-                    idNamePair.second = (*it2)->generateUserFriendlyPluginID();
-                    bestMajorName = idNamePair.second;
-                } else {
-                    idNamePair.second = (*it2)->generateUserFriendlyPluginIDMajorEncoded();
-                }
-
-
-                int indexOfBracket = idNamePair.second.lastIndexOf( QString::fromUtf8("  [") );
-                if (indexOfBracket != -1) {
-                    idNamePair.first = idNamePair.second.left(indexOfBracket);
-                }
-
-                ++i;
-
-                int weight = getPluginWeight( (*it2)->getPluginID(), (*it2)->getMajorVersion() );
-                pluginsMap.insert( std::make_pair(weight, idNamePair) );
-            }
-            if (it->first == stdInitialFilter) {
-                initialFilterName = bestMajorName;
-            }
-        }
+    const std::vector<NodeCreationSearchCandidate> candidates = buildNodeCreationSearchCandidates();
+    _imp->searchWidget = new NodeCreationSearchWidget(candidates, this);
+    const QString initialFilterName = nodeCreationSearchTextForPlugin(candidates, initialFilter);
+    if (!initialFilterName.isEmpty()) {
+        _imp->searchWidget->setSearchText(initialFilterName);
     }
+    connect(_imp->searchWidget, SIGNAL(nodeChosen(QString,int)),
+            this, SLOT(onNodeChosen(QString,int)));
+    connect(_imp->searchWidget, SIGNAL(searchCancelled()), this, SLOT(close()));
+    _imp->layout->addWidget(_imp->searchWidget);
 
-    _imp->textEdit = new CompleterLineEdit(pluginsMap, true, this);
-    if ( !initialFilterName.isEmpty() ) {
-        _imp->textEdit->setText(initialFilterName);
-    }
+    QHBoxLayout* resizeLayout = new QHBoxLayout;
+    resizeLayout->setContentsMargins(0, 0, 0, 0);
+    resizeLayout->addStretch();
+    resizeLayout->addWidget(new QSizeGrip(this));
+    _imp->layout->addLayout(resizeLayout);
 
-    QPoint global = QCursor::pos();
-    QSize sizeH = sizeHint();
-    global.rx() -= sizeH.width() / 2;
-    global.ry() -= sizeH.height() / 2;
-    move( global.x(), global.y() );
+    QSettings settings(QString::fromUtf8(NATRON_ORGANIZATION_NAME),
+                       QString::fromUtf8(NATRON_APPLICATION_NAME));
+    const QRect available = QApplication::desktop()->availableGeometry(QCursor::pos());
+    const int boundedMinimumWidth = qMin(320, qMax(1, available.width() - 20));
+    const int boundedMinimumHeight = qMin(240, qMax(1, available.height() - 20));
+    setMinimumSize(boundedMinimumWidth, boundedMinimumHeight);
 
-    _imp->layout->addWidget(_imp->textEdit);
-    _imp->textEdit->setFocus();
-    _imp->textEdit->selectAll();
-    QTimer::singleShot( 20, _imp->textEdit, SLOT(showCompleter()) );
+    const QSize restored = settings.value(QString::fromUtf8("NodeCreationDialog/size"),
+                                          QSize(480, 360)).toSize();
+    resize(qBound(minimumWidth(), restored.width(), qMax(minimumWidth(), available.width() - 40)),
+           qBound(minimumHeight(), restored.height(), qMax(minimumHeight(), available.height() - 40)));
+
+    QPoint topLeft = QCursor::pos() - QPoint(width() / 2, height() / 2);
+    topLeft.setX(qBound(available.left(), topLeft.x(),
+                        qMax(available.left(), available.right() - width() + 1)));
+    topLeft.setY(qBound(available.top(), topLeft.y(),
+                        qMax(available.top(), available.bottom() - height() + 1)));
+    move(topLeft);
+
+    _imp->searchWidget->focusSearchField(true);
 }
 
 NodeCreationDialog::~NodeCreationDialog()
@@ -463,51 +406,32 @@ NodeCreationDialog::~NodeCreationDialog()
 QString
 NodeCreationDialog::getNodeName(int *major) const
 {
-    QString name = _imp->textEdit->text();
-
-
-    for (PluginsMap::iterator it = _imp->items.begin(); it != _imp->items.end(); ++it) {
-        if (it->second.size() == 1) {
-            if ( ( *it->second.begin() )->generateUserFriendlyPluginID() == name ) {
-                Plugin* p = ( *it->second.begin() );
-                *major = p->getMajorVersion();
-                const QString& ret = p->getPluginID();
-                incrementPluginWeight(ret, *major);
-
-                return ret;
-            }
-        } else {
-            for (PluginVersionsOrdered::reverse_iterator it2 = it->second.rbegin(); it2 != it->second.rend(); ++it2) {
-                if ( it2 == it->second.rbegin() ) {
-                    if ( (*it2)->generateUserFriendlyPluginID() == name ) {
-                        *major = (*it2)->getMajorVersion();
-                        const QString& ret = (*it2)->getPluginID();
-                        incrementPluginWeight(ret, *major);
-
-                        return ret;
-                    }
-                } else {
-                    if ( (*it2)->generateUserFriendlyPluginIDMajorEncoded() == name ) {
-                        *major = (*it2)->getMajorVersion();
-                        const QString& ret = (*it2)->getPluginID();
-                        incrementPluginWeight(ret, *major);
-
-                        return ret;
-                    }
-                }
-            }
-        }
+    if (major) {
+        *major = _imp->selectedMajorVersion;
     }
+    return _imp->selectedPluginID;
+}
 
-    return QString();
+void
+NodeCreationDialog::recordUse(const QString& pluginID,
+                              int majorVersion)
+{
+    _imp->searchWidget->recordUse(pluginID, majorVersion);
+}
+
+void
+NodeCreationDialog::onNodeChosen(const QString& pluginID,
+                                 int majorVersion)
+{
+    _imp->selectedPluginID = pluginID;
+    _imp->selectedMajorVersion = majorVersion;
+    finish(true);
 }
 
 void
 NodeCreationDialog::keyPressEvent(QKeyEvent* e)
 {
-    if ( (e->key() == Qt::Key_Return) || (e->key() == Qt::Key_Enter) ) {
-        finish(true);
-    } else if (e->key() == Qt::Key_Escape) {
+    if (e->key() == Qt::Key_Escape) {
         finish(false);
     } else {
         QDialog::keyPressEvent(e);
@@ -518,13 +442,24 @@ void
 NodeCreationDialog::changeEvent(QEvent* e)
 {
     if (e->type() == QEvent::ActivationChange) {
-        if ( !isActiveWindow() && ( qApp->activeWindow() != _imp->textEdit->getView() ) ) {
+        if (!isActiveWindow()) {
             finish(false);
-
             return;
         }
     }
     QDialog::changeEvent(e);
+}
+
+void
+NodeCreationDialog::closeEvent(QCloseEvent* e)
+{
+    QSettings settings(QString::fromUtf8(NATRON_ORGANIZATION_NAME),
+                       QString::fromUtf8(NATRON_APPLICATION_NAME));
+    settings.setValue(QString::fromUtf8("NodeCreationDialog/size"), size());
+    if (!_imp->isFinished) {
+        finish(false);
+    }
+    QDialog::closeEvent(e);
 }
 
 void

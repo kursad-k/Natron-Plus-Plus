@@ -160,6 +160,10 @@ public:
     void copyNodes(const NodesGuiList& nodes, NodeClipBoard& clipboard);
 
     void pasteCliboard(const NodeClipBoard& clipboard, std::list<std::pair<std::string, NodeGuiPtr> >* newNodes);
+    QPointF getPreferredNodeCreationPosition() const;
+    NodePtr createNodeFromSearchCandidate(const QString& pluginID,
+                                          int majorVersion,
+                                          const QPointF& scenePosition);
 
     void duplicateSelectedNodes(const QPointF& pos);
     bool pasteNodeClipBoards(const QPointF& pos);

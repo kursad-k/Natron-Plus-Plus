@@ -99,6 +99,7 @@ GCC_DIAG_UNUSED_PRIVATE_FIELD_ON
 #include "Gui/MultiInstancePanel.h"
 #include "Gui/NodeGraph.h"
 #include "Gui/NodeGui.h"
+#include "Gui/NodeSearchPanel.h"
 #include "Gui/NodeSettingsPanel.h"
 #include "Gui/PreferencesPanel.h"
 #include "Gui/ProjectGui.h"
@@ -199,6 +200,7 @@ GuiPrivate::GuiPrivate(const GuiAppInstancePtr& app,
     , _groups()
     , _curveEditor(0)
     , _progressPanel(0)
+    , _nodeSearchPanel(0)
     , _dopeSheetEditor(0)
     , _toolBox(0)
     , _propertiesBin(0)
@@ -436,6 +438,16 @@ GuiPrivate::createProgressPanelGui()
     _progressPanel->setLabel( tr("Progress").toStdString() );
     _progressPanel->setVisible(false);
     _gui->registerTab(_progressPanel, _progressPanel);
+}
+
+void
+GuiPrivate::createNodeSearchPanelGui()
+{
+    _nodeSearchPanel = new NodeSearchPanel(_gui);
+    _nodeSearchPanel->setScriptName("nodeSearch");
+    _nodeSearchPanel->setLabel(tr("Node Search").toStdString());
+    _nodeSearchPanel->setVisible(false);
+    _gui->registerTab(_nodeSearchPanel, _nodeSearchPanel);
 }
 
 TabWidget*

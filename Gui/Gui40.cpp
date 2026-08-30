@@ -559,6 +559,12 @@ Gui::getProgressPanel() const
     return _imp->_progressPanel;
 }
 
+NodeSearchPanel*
+Gui::getNodeSearchPanel() const
+{
+    return _imp->_nodeSearchPanel;
+}
+
 PropertiesBinWrapper*
 Gui::getPropertiesBin() const
 {
