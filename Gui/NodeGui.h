@@ -615,6 +615,11 @@ private:
     int _previewW, _previewH;
     QGraphicsSimpleTextItem* _persistentMessage;
     NodeGraphRectItem* _stateIndicator;
+    ///Cache of the appearance last applied to _stateIndicator, so that a refresh that
+    ///resolves to the exact same drawn state does not schedule a repaint. Without this,
+    ///the node graph render-state refresh repaints every node on every tick forever.
+    QColor _lastStateIndicatorColor;
+    bool _lastStateIndicatorColorValid;
     bool _mergeHintActive;
     NodeGuiIndicatorPtr _streamIssuesWarning;
     QGraphicsLineItem* _disabledTopLeftBtmRight;

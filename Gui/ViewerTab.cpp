@@ -922,7 +922,8 @@ ViewerTab::ViewerTab(const std::list<NodeGuiPtr> & existingNodesContext,
     _imp->nextIncrement_Button->setIcon( QIcon(pixNextIncr) );
     _imp->iconRefreshOff = QIcon(pixRefresh);
     _imp->iconRefreshOn = QIcon(pixRefreshActive);
-    _imp->refreshButton->setIcon(_imp->iconRefreshOff);
+    _imp->refreshButtonIconState = -1;
+    _imp->setRefreshButtonIcon(false);
     _imp->copyImageButton->setIcon( QIcon(pixCopyImage) );
     _imp->centerViewerButton->setIcon( QIcon(pixCenterViewer) );
     _imp->playbackMode_Button->setIcon( QIcon(pixLoopMode) );

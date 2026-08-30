@@ -97,6 +97,10 @@ struct ViewerTabPrivate
     bool copyImagePending;
     bool restoreFullFrameAfterCopy;
     QIcon iconRefreshOff, iconRefreshOn;
+    ///Last icon applied to refreshButton: -1 none yet, 0 = iconRefreshOff, 1 = iconRefreshOn.
+    ///Guards against re-applying the same icon, which repaints the button (and, because the
+    ///viewer window hosts a QOpenGLWidget, forces a GPU composite of the whole window).
+    int refreshButtonIconState;
     Button* activateRenderScale;
     bool renderScaleActive;
     ComboBox* renderScaleCombo;
@@ -228,6 +232,9 @@ struct ViewerTabPrivate
 #endif
 
     void getComponentsAvailabel(std::set<ImagePlaneDesc>* comps) const;
+
+    ///Applies the "rendering"/"idle" icon to refreshButton, but only when it actually changes.
+    void setRefreshButtonIcon(bool rendering);
 
     std::list<PluginViewerContext>::iterator findActiveNodeContextForPlugin(const std::string& pluginID);
 

@@ -39,6 +39,7 @@
 #include "Engine/ViewerInstance.h"
 
 #include "Gui/ActionShortcuts.h"
+#include "Gui/Button.h"
 #include "Gui/ChannelsComboBox.h"
 #include "Gui/ClickableLabel.h"
 #include "Gui/Gui.h"
@@ -80,6 +81,7 @@ ViewerTabPrivate::ViewerTabPrivate(ViewerTab* publicInterface,
     , restoreFullFrameAfterCopy(false)
     , iconRefreshOff()
     , iconRefreshOn()
+    , refreshButtonIconState(-1)
     , activateRenderScale(NULL)
     , renderScaleActive(false)
     , renderScaleCombo(NULL)
@@ -418,6 +420,18 @@ ViewerTabPrivate::findActiveNodeContextForPlugin(const std::string& pluginID)
     }
 
     return currentNodeContext.end();
+}
+
+void
+ViewerTabPrivate::setRefreshButtonIcon(bool rendering)
+{
+    const int wanted = rendering ? 1 : 0;
+
+    if ( (refreshButtonIconState == wanted) || !refreshButton ) {
+        return;
+    }
+    refreshButtonIconState = wanted;
+    refreshButton->setIcon(rendering ? iconRefreshOn : iconRefreshOff);
 }
 
 bool

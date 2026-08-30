@@ -170,6 +170,8 @@ NodeGui::NodeGui(QGraphicsItem *parent)
     , _previewH(NATRON_PREVIEW_HEIGHT)
     , _persistentMessage(NULL)
     , _stateIndicator(NULL)
+    , _lastStateIndicatorColor()
+    , _lastStateIndicatorColorValid(false)
     , _mergeHintActive(false)
     , _streamIssuesWarning()
     , _disabledTopLeftBtmRight(NULL)
@@ -2300,19 +2302,20 @@ NodeGui::refreshStateIndicator()
     node->getPersistentMessage(&message, &type);
 
     bool showIndicator = true;
+    QColor indicatorColor;
     int value = node->getIsNodeRenderingCounter();
     bool isSelected = getIsSelected();
     if (value >= 1) {
-        _stateIndicator->setBrush(Qt::yellow);
+        indicatorColor = QColor(Qt::yellow);
     } else if (_mergeHintActive) {
-        _stateIndicator->setBrush(Qt::green);
+        indicatorColor = QColor(Qt::green);
     } else if (isSelected) {
-        _stateIndicator->setBrush(Qt::white);
+        indicatorColor = QColor(Qt::white);
     } else if ( !message.isEmpty() && ( (type == 1) || (type == 2) ) ) {
         if (type == 1) {
-            _stateIndicator->setBrush( QColor(128, 0, 0, 255) ); //< error
+            indicatorColor = QColor(128, 0, 0, 255); //< error
         } else if (type == 2) {
-            _stateIndicator->setBrush( QColor(80, 180, 0, 255) ); //< warning
+            indicatorColor = QColor(80, 180, 0, 255); //< warning
         }
     } else {
         showIndicator = false;
@@ -2326,11 +2329,24 @@ NodeGui::refreshStateIndicator()
             (*it)->setUseSelected(isSelected);
         }
     }
-    if ( showIndicator && !_stateIndicator->isVisible() ) {
-        _stateIndicator->show();
-    } else if ( !showIndicator && _stateIndicator->isVisible() ) {
-        _stateIndicator->hide();
-    } else {
+
+    const bool visibilityChanged = ( showIndicator != _stateIndicator->isVisible() );
+    const bool colorChanged = showIndicator &&
+                              ( !_lastStateIndicatorColorValid || (indicatorColor != _lastStateIndicatorColor) );
+
+    if (colorChanged) {
+        _stateIndicator->setBrush(indicatorColor);
+        _lastStateIndicatorColor = indicatorColor;
+        _lastStateIndicatorColorValid = true;
+    }
+
+    if (visibilityChanged) {
+        if (showIndicator) {
+            _stateIndicator->show();
+        } else {
+            _stateIndicator->hide();
+        }
+    } else if (colorChanged) {
         update();
     }
 }
