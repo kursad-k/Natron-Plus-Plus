@@ -100,6 +100,72 @@ The stop condition reads the counters (`Node::getIsNodeRenderingCounter()` and
 never signal bookkeeping. Overlapping renders on several nodes therefore keep
 the watchdog alive until the last counter drops.
 
+Lifecycle: who listens, and when
+--------------------------------
+
+Listening to the Engine render state signals follows membership of the node
+graph's active node list, not object construction. `NodeGui::initialize()`
+connects nothing. `NodeGraph` tells the gui instead:
+
+* `NodeGui::onJoinedActiveGraph()` connects the four signals, then samples the
+  counters once through `refreshRenderingIndicator()` and starts the watchdog
+  only if something is actually rendering.
+* `NodeGui::onRemovedFromActiveGraph()` disconnects them.
+
+This closes two holes. A gui that joins an already rendering graph would
+otherwise never learn about it, because the `renderingStarted()` that would
+have told it was emitted before it was listening: a node can be mid render
+when its gui is created, and mid render when its gui is restored from the
+graph's trash by an undo. And a gui that leaves the graph would otherwise keep
+listening, because deleted nodes go to `_nodesTrash` for undo with their
+NodeGuis alive, so a trashed node could still wake the GUI up.
+
+`setRenderStateSignalsConnected()` is idempotent, guarded by a flag, so
+neither hook can leave duplicate connections behind.
+
+**Join path coverage.** `_imp->_nodes` is the list the watchdog sweeps, so
+membership of it is exactly participation. It has only two insertion sites,
+and both call `onJoinedActiveGraph()` immediately after the push, outside
+`_nodesMutex`:
+
+| join path | route | where |
+|---|---|---|
+| new node, project load, paste, duplicate, group pane recreating its guis | `NodeGraph::createNodeGUI` | `Gui/NodeGraph.cpp` |
+| undo restore of a deleted node | `NodeGui::activate` to `NodeGraph::restoreFromTrash` | `Gui/NodeGraph35.cpp` |
+
+**Leave path.** `_nodesTrash` likewise has one insertion site,
+`NodeGraph::moveToTrash`, reached from `NodeGui::deactivate`, and it calls
+`onRemovedFromActiveGraph()`. `NodeGraph::deleteNodePermanantly` drops the gui
+without the hook, but that destroys it, and QObject disconnects everything
+when it goes.
+
+Disconnect and reconnect was chosen over an early return in the slots because
+the trash hooks are clean: `moveToTrash` and `restoreFromTrash` are the sole
+writers of the two lists, and restore already had to be the resync point. An
+early return would have needed an "am I in the active graph" predicate, and no
+authoritative one exists on `NodeGui`, so it would have meant inventing state
+parallel to `_nodes`.
+
+Delete during a render, then undo during the same render: the delete moves the
+gui to the trash and disconnects it, and the sweep stops seeing the node, so
+if it was the only renderer the watchdog stops, which is correct because the
+node is no longer in the graph. The undo restores it, reconnects, and
+resamples, so the indicator and input edges come back coloured even though the
+start signal was missed, and the watchdog restarts. When the render ends the
+reconnected slot clears the indicator directly and the watchdog stops on its
+next sweep. If the render finished while the gui sat in the trash, the
+resample reads zero and it restores clean, starting no timer.
+
+A queued signal already posted before a disconnect is still delivered. That is
+harmless: the slot refreshes a gui that is not in the graph through the same
+guarded refreshers, and any watchdog it starts stops on the next sweep, which
+cannot see a trashed node.
+
+The watchdog is also started only on an *active* observed state. The terminal
+`renderingEnded()` arrives with the counters already back to zero and is
+cleared by the slot's own guarded refresh, so starting the timer for it would
+buy one pointless sweep per render.
+
 Everything the sweep used to refresh that is *not* render state already has
 its own change triggered call site, so no refresh is lost while the timer is
 stopped: selection via `NodeGui::setUserSelected()`, persistent error and
@@ -134,6 +200,23 @@ final row read 0.00, 0.02, 0.05 and 0.12 seconds of CPU over roughly 60
 seconds of wall clock each, against 0.84 seconds for the same window before
 the fix. Every one of those repeats read 0.000% on the 3D engine in all 60
 samples.
+
+After the lifecycle corrections above, three more runs on the final binary,
+same protocol:
+
+| run | settle before sampling | window | 3D engine | samples > 0.05% | process CPU |
+|---|---|---|---|---|---|
+| 1 | 110s | 60s | avg 0.023%, max 1.133% | 4 of 60 | 0.103% |
+| 2 | 150s | 90s | 0.000% | 0 of 90 | 0.017% |
+| 3 | 110s | 60s | 0.000% | 0 of 60 | 0.052% |
+
+Run 1's four readings landed at seconds 4, 14, 50 and 51 of the window. That
+is not the signature of a periodic repaint, which is what the pre-fix build
+showed: 60 of 60 samples non zero, none of them at zero. Runs 2 and 3, the
+latter repeating run 1's protocol exactly, were flat zero throughout, so the
+readings in run 1 are treated as incidental compositing rather than a
+recurring cost. Anyone re-measuring should check for *periodicity*, not merely
+for non-zero samples.
 
 Renders still do work, and the GPU still goes back to zero afterwards. On the
 final build, a 110 second sample started 8 seconds after launch, spanning the
