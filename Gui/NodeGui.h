@@ -518,6 +518,9 @@ public Q_SLOTS:
     ///Refreshes the rendering colour of a single input edge.
     void refreshInputEdgeRenderingIndicator(int inputNb);
 
+    ///True while the Engine's counters report this node, or any of its inputs, as rendering.
+    bool hasActiveRenderState() const;
+
     void beginEditKnobs();
 
     void centerGraphOnIt();

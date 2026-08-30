@@ -270,10 +270,36 @@ NodeGraph::updateCacheSizeText()
 }
 
 void
+NodeGraph::ensureRenderStateWatchdogRunning()
+{
+    ///Only reached from the NodeGui render state slots, which are queued onto the GUI thread.
+    if ( !_imp->refreshRenderStateTimer.isActive() ) {
+        _imp->refreshRenderStateTimer.start(NATRON_NODES_RENDER_STATE_REFRESH_INTERVAL_MS);
+    }
+}
+
+void
 NodeGraph::onRefreshNodesRenderStateTimerTimeout()
 {
+    ///Node::notifyRenderingStarted() rate limits its renderingStarted() signal, so some render
+    ///state transitions never reach the per-node slots. This sweep is what catches them. All the
+    ///refreshers it calls are change guarded, so a sweep that finds nothing new repaints nothing.
+    bool graphIsRendering = false;
+
     for (NodesGuiList::const_iterator it = _imp->_nodes.begin(); it != _imp->_nodes.end(); ++it) {
         (*it)->refreshRenderingIndicator();
+        if ( (*it)->hasActiveRenderState() ) {
+            graphIsRendering = true;
+        }
+    }
+
+    ///Stop only on the ground truth, the Engine's render counters, never on signal bookkeeping:
+    ///overlapping renders on several nodes must keep the watchdog alive until the last one ends.
+    ///A counter going from 0 to 1 always emits renderingStarted() (Node::notifyRenderingStarted()
+    ///skips its rate limit when the counter is 0), so a render that begins after this stop is
+    ///guaranteed to restart the timer through ensureRenderStateWatchdogRunning().
+    if (!graphIsRendering) {
+        _imp->refreshRenderStateTimer.stop();
     }
 }
 

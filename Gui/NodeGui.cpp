@@ -2425,16 +2425,42 @@ NodeGui::refreshInputEdgeRenderingIndicator(int inputNb)
     }
 }
 
+bool
+NodeGui::hasActiveRenderState() const
+{
+    NodePtr node = getNode();
+
+    if (!node) {
+        return false;
+    }
+    if (node->getIsNodeRenderingCounter() >= 1) {
+        return true;
+    }
+    for (std::size_t i = 0; i < _inputEdges.size(); ++i) {
+        if (node->getIsInputNRenderingCounter(i) >= 1) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void
 NodeGui::onNodeRenderingStateChanged()
 {
     refreshRenderingIndicator();
+    if (_graph) {
+        _graph->ensureRenderStateWatchdogRunning();
+    }
 }
 
 void
 NodeGui::onInputNRenderingStateChanged(int inputNb)
 {
     refreshInputEdgeRenderingIndicator(inputNb);
+    if (_graph) {
+        _graph->ensureRenderStateWatchdogRunning();
+    }
 }
 
 void
