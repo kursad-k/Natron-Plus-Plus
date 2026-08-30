@@ -170,6 +170,7 @@ NodeGui::NodeGui(QGraphicsItem *parent)
     , _previewH(NATRON_PREVIEW_HEIGHT)
     , _persistentMessage(NULL)
     , _stateIndicator(NULL)
+    , _renderStateSignalsConnected(false)
     , _lastStateIndicatorColor()
     , _lastStateIndicatorColorValid(false)
     , _mergeHintActive(false)
@@ -249,18 +250,12 @@ NodeGui::initialize(NodeGraph* dag,
     QObject::connect( internalNode.get(), SIGNAL(inputEdgeLabelChanged(int, QString)), this, SLOT(onInputLabelChanged(int,QString)) );
     QObject::connect( internalNode.get(), SIGNAL(inputVisibilityChanged(int)), this, SLOT(onInputVisibilityChanged(int)) );
 
-    ///Render state is pushed from the render threads, so these must be queued. They let the
-    ///indicators react immediately instead of waiting for the node graph's periodic sweep.
-    ///Note that Node::notifyRenderingStarted() rate limits: it emits, and increments the
-    ///counter, only when enough time has passed or the counter is 0. A render whose start was
-    ///skipped is never counted and never ends either (EffectInstance's RAII guards call
-    ///notify*Ended only when the start emitted), so the signal count is not a render count.
-    ///Never infer render state by counting these signals, always read the counters, which is
-    ///what the slots below do.
-    QObject::connect( internalNode.get(), SIGNAL(renderingStarted()), this, SLOT(onNodeRenderingStateChanged()), Qt::QueuedConnection );
-    QObject::connect( internalNode.get(), SIGNAL(renderingEnded()), this, SLOT(onNodeRenderingStateChanged()), Qt::QueuedConnection );
-    QObject::connect( internalNode.get(), SIGNAL(inputNIsRendering(int)), this, SLOT(onInputNRenderingStateChanged(int)), Qt::QueuedConnection );
-    QObject::connect( internalNode.get(), SIGNAL(inputNIsFinishedRendering(int)), this, SLOT(onInputNRenderingStateChanged(int)), Qt::QueuedConnection );
+    ///The Engine render state signals are deliberately NOT connected here. They are connected by
+    ///onJoinedActiveGraph(), which NodeGraph calls once this gui is actually a member of the
+    ///active graph, and dropped again by onRemovedFromActiveGraph() when it is moved to the
+    ///graph's trash. Tying them to graph membership rather than to construction is what keeps a
+    ///trashed node from waking the GUI, and gives one single place where a gui that joins a
+    ///graph mid render samples the counters whose signals it missed.
     QObject::connect( this, SIGNAL(previewImageComputed()), this, SLOT(onPreviewImageComputed()) );
     setCacheMode(DeviceCoordinateCache);
 
@@ -2443,6 +2438,59 @@ NodeGui::hasActiveRenderState() const
     }
 
     return false;
+}
+
+void
+NodeGui::setRenderStateSignalsConnected(bool connected)
+{
+    if (connected == _renderStateSignalsConnected) {
+        return;
+    }
+    NodePtr node = getNode();
+    if (!node) {
+        return;
+    }
+    Node* senderNode = node.get();
+
+    ///Queued because the Engine emits all four from render threads.
+    ///Node::notifyRenderingStarted() rate limits: it emits, and increments the counter, only
+    ///when enough time has passed or the counter is 0. A render whose start was skipped is never
+    ///counted and never ends either (EffectInstance's RAII guards call notify*Ended only when
+    ///the start emitted), so the signal count is not a render count. Never infer render state by
+    ///counting these signals, always read the counters, which is what the slots do.
+    if (connected) {
+        QObject::connect( senderNode, SIGNAL(renderingStarted()), this, SLOT(onNodeRenderingStateChanged()), Qt::QueuedConnection );
+        QObject::connect( senderNode, SIGNAL(renderingEnded()), this, SLOT(onNodeRenderingStateChanged()), Qt::QueuedConnection );
+        QObject::connect( senderNode, SIGNAL(inputNIsRendering(int)), this, SLOT(onInputNRenderingStateChanged(int)), Qt::QueuedConnection );
+        QObject::connect( senderNode, SIGNAL(inputNIsFinishedRendering(int)), this, SLOT(onInputNRenderingStateChanged(int)), Qt::QueuedConnection );
+    } else {
+        QObject::disconnect( senderNode, SIGNAL(renderingStarted()), this, SLOT(onNodeRenderingStateChanged()) );
+        QObject::disconnect( senderNode, SIGNAL(renderingEnded()), this, SLOT(onNodeRenderingStateChanged()) );
+        QObject::disconnect( senderNode, SIGNAL(inputNIsRendering(int)), this, SLOT(onInputNRenderingStateChanged(int)) );
+        QObject::disconnect( senderNode, SIGNAL(inputNIsFinishedRendering(int)), this, SLOT(onInputNRenderingStateChanged(int)) );
+    }
+    _renderStateSignalsConnected = connected;
+}
+
+void
+NodeGui::onJoinedActiveGraph()
+{
+    setRenderStateSignalsConnected(true);
+
+    ///A node can already be rendering when its gui joins the graph: created while a render is
+    ///running, or restored from the trash by an undo during one. The renderingStarted() that
+    ///would have told us was emitted before this gui was listening, or while it sat in the
+    ///trash, so sample the Engine counters once here rather than wait for a signal that has
+    ///already been and gone. Both calls below go through the change guarded refreshers, so this
+    ///costs no repaint and no timer when the node is idle.
+    refreshRenderingIndicator();
+    startRenderStateWatchdogIfActive();
+}
+
+void
+NodeGui::onRemovedFromActiveGraph()
+{
+    setRenderStateSignalsConnected(false);
 }
 
 void

@@ -521,6 +521,16 @@ public Q_SLOTS:
     ///True while the Engine's counters report this node, or any of its inputs, as rendering.
     bool hasActiveRenderState() const;
 
+    ///Called by NodeGraph when this gui becomes part of the active graph, whether it was just
+    ///created or restored from the graph's trash by an undo. Starts listening to the Engine's
+    ///render state signals and samples the counters once, because any renderingStarted() for a
+    ///render already in progress was emitted before this gui was listening.
+    void onJoinedActiveGraph();
+
+    ///Called by NodeGraph when this gui leaves the active graph for its trash. Stops listening,
+    ///so a trashed node can no longer wake the GUI up.
+    void onRemovedFromActiveGraph();
+
     void beginEditKnobs();
 
     void centerGraphOnIt();
@@ -595,6 +605,9 @@ private:
 
     void initializeInputsForInspector();
 
+    ///Connects or disconnects the four Engine render state signals. Idempotent.
+    void setRenderStateSignalsConnected(bool connected);
+
     ///Starts the graph's render state watchdog, but only if the counters say this node, or one
     ///of its inputs, is actually rendering right now.
     void startRenderStateWatchdogIfActive();
@@ -633,6 +646,9 @@ private:
     int _previewW, _previewH;
     QGraphicsSimpleTextItem* _persistentMessage;
     NodeGraphRectItem* _stateIndicator;
+    ///Whether the Engine render state signals are currently connected. Kept so that connecting
+    ///and disconnecting are idempotent and cannot leave duplicate connections behind.
+    bool _renderStateSignalsConnected;
     ///Cache of the appearance last applied to _stateIndicator, so that a refresh that
     ///resolves to the exact same drawn state does not schedule a repaint. Without this,
     ///the node graph render-state refresh repaints every node on every tick forever.

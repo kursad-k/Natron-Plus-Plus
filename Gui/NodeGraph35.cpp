@@ -184,13 +184,24 @@ NodeGraph::moveToTrash(NodeGui* node)
         }
     }
 
-    QMutexLocker l(&_imp->_nodesMutex);
-    for (NodesGuiList::iterator it = _imp->_nodes.begin(); it != _imp->_nodes.end(); ++it) {
-        if ( (*it).get() == node ) {
-            _imp->_nodesTrash.push_back(*it);
-            _imp->_nodes.erase(it);
-            break;
+    bool leftActiveGraph = false;
+    {
+        QMutexLocker l(&_imp->_nodesMutex);
+        for (NodesGuiList::iterator it = _imp->_nodes.begin(); it != _imp->_nodes.end(); ++it) {
+            if ( (*it).get() == node ) {
+                _imp->_nodesTrash.push_back(*it);
+                _imp->_nodes.erase(it);
+                leftActiveGraph = true;
+                break;
+            }
         }
+    }
+
+    ///Trashed guis stay alive so that an undo can restore them, and their Engine connections
+    ///would stay live with them, letting a deleted node keep waking the GUI. Drop the render
+    ///state connections here, outside the lock.
+    if (leftActiveGraph) {
+        node->onRemovedFromActiveGraph();
     }
 }
 
@@ -198,13 +209,23 @@ void
 NodeGraph::restoreFromTrash(NodeGui* node)
 {
     assert(node);
-    QMutexLocker l(&_imp->_nodesMutex);
-    for (NodesGuiList::iterator it = _imp->_nodesTrash.begin(); it != _imp->_nodesTrash.end(); ++it) {
-        if ( (*it).get() == node ) {
-            _imp->_nodes.push_back(*it);
-            _imp->_nodesTrash.erase(it);
-            break;
+    bool joinedActiveGraph = false;
+    {
+        QMutexLocker l(&_imp->_nodesMutex);
+        for (NodesGuiList::iterator it = _imp->_nodesTrash.begin(); it != _imp->_nodesTrash.end(); ++it) {
+            if ( (*it).get() == node ) {
+                _imp->_nodes.push_back(*it);
+                _imp->_nodesTrash.erase(it);
+                joinedActiveGraph = true;
+                break;
+            }
         }
+    }
+
+    ///Reconnect and resample: the node may have started, or finished, rendering while this gui
+    ///sat in the trash and deaf to its signals. Done outside the lock.
+    if (joinedActiveGraph) {
+        node->onJoinedActiveGraph();
     }
 }
 

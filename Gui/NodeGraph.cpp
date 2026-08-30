@@ -418,6 +418,10 @@ NodeGraph::createNodeGUI(const NodePtr & node,
         _imp->_nodes.push_back(node_ui);
     }
 
+    ///The gui is a member of the active graph from here on. Done outside the lock above because
+    ///it touches graphics items and may start the render state watchdog.
+    node_ui->onJoinedActiveGraph();
+
     //NodeGroup* parentIsGroup = dynamic_cast<NodeGroup*>(node->getGroup().get());;
     const std::list<NodePtr>& nodesBeingCreated = getGui()->getApp()->getNodesBeingCreated();
     bool isTopLevelNodeBeingCreated = false;
