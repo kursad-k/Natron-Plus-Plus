@@ -190,6 +190,10 @@ NodeGraph::event(QEvent* e)
 QPointF
 NodeGraph::getPreferredNodeCreationPosition() const
 {
+    if (_imp->_selection.empty()) {
+        return visibleSceneRect().center();
+    }
+
     const QRect graphViewport = visibleWidgetRect();
     if (!_imp->_lastMousePos.isNull() && graphViewport.contains(_imp->_lastMousePos)) {
         return mapToScene(_imp->_lastMousePos);
