@@ -2446,21 +2446,32 @@ NodeGui::hasActiveRenderState() const
 }
 
 void
+NodeGui::startRenderStateWatchdogIfActive()
+{
+    ///Only a state that is actually active needs the watchdog. The terminal renderingEnded(),
+    ///which arrives with the counters already back to zero, has been cleared by the direct
+    ///refresh in the slot below, so starting the timer for it would buy one pointless sweep per
+    ///render. The invariant that keeps this safe: every path that clears an indicator is either
+    ///refreshed directly by the slot that observed it, or is observed by a watchdog that some
+    ///genuinely active state started, and that watchdog keeps running until every counter in the
+    ///graph is back to zero.
+    if ( _graph && hasActiveRenderState() ) {
+        _graph->ensureRenderStateWatchdogRunning();
+    }
+}
+
+void
 NodeGui::onNodeRenderingStateChanged()
 {
     refreshRenderingIndicator();
-    if (_graph) {
-        _graph->ensureRenderStateWatchdogRunning();
-    }
+    startRenderStateWatchdogIfActive();
 }
 
 void
 NodeGui::onInputNRenderingStateChanged(int inputNb)
 {
     refreshInputEdgeRenderingIndicator(inputNb);
-    if (_graph) {
-        _graph->ensureRenderStateWatchdogRunning();
-    }
+    startRenderStateWatchdogIfActive();
 }
 
 void

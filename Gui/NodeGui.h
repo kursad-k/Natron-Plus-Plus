@@ -595,6 +595,10 @@ private:
 
     void initializeInputsForInspector();
 
+    ///Starts the graph's render state watchdog, but only if the counters say this node, or one
+    ///of its inputs, is actually rendering right now.
+    void startRenderStateWatchdogIfActive();
+
 
     /*pointer to the dag*/
     NodeGraph* _graph;
