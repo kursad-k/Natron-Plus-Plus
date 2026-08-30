@@ -428,6 +428,14 @@ protected:
 
 public Q_SLOTS:
 
+    ///Pushed by Engine/Node from a render thread (queued connections): refresh only this
+    ///node's render state instead of relying on the node graph's periodic sweep.
+    void onNodeRenderingStateChanged();
+
+    ///Pushed by Engine/Node when one of this node's inputs starts or stops rendering:
+    ///refresh only that input's edge.
+    void onInputNRenderingStateChanged(int inputNb);
+
     void onInputLabelChanged(int inputNb,const QString& label);
 
     void onInputVisibilityChanged(int inputNb);
@@ -506,6 +514,9 @@ public Q_SLOTS:
     void setVisibleSettingsPanel(bool b, bool minimized = false, bool hideUnmodified = false);
 
     void refreshRenderingIndicator();
+
+    ///Refreshes the rendering colour of a single input edge.
+    void refreshInputEdgeRenderingIndicator(int inputNb);
 
     void beginEditKnobs();
 

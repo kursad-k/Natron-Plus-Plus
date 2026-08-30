@@ -248,6 +248,19 @@ NodeGui::initialize(NodeGraph* dag,
     QObject::connect( internalNode.get(), SIGNAL(rightClickMenuKnobPopulated()), this, SLOT(onRightClickMenuKnobPopulated()) );
     QObject::connect( internalNode.get(), SIGNAL(inputEdgeLabelChanged(int, QString)), this, SLOT(onInputLabelChanged(int,QString)) );
     QObject::connect( internalNode.get(), SIGNAL(inputVisibilityChanged(int)), this, SLOT(onInputVisibilityChanged(int)) );
+
+    ///Render state is pushed from the render threads, so these must be queued. They let the
+    ///indicators react immediately instead of waiting for the node graph's periodic sweep.
+    ///Note that Node::notifyRenderingStarted() rate limits: it emits, and increments the
+    ///counter, only when enough time has passed or the counter is 0. A render whose start was
+    ///skipped is never counted and never ends either (EffectInstance's RAII guards call
+    ///notify*Ended only when the start emitted), so the signal count is not a render count.
+    ///Never infer render state by counting these signals, always read the counters, which is
+    ///what the slots below do.
+    QObject::connect( internalNode.get(), SIGNAL(renderingStarted()), this, SLOT(onNodeRenderingStateChanged()), Qt::QueuedConnection );
+    QObject::connect( internalNode.get(), SIGNAL(renderingEnded()), this, SLOT(onNodeRenderingStateChanged()), Qt::QueuedConnection );
+    QObject::connect( internalNode.get(), SIGNAL(inputNIsRendering(int)), this, SLOT(onInputNRenderingStateChanged(int)), Qt::QueuedConnection );
+    QObject::connect( internalNode.get(), SIGNAL(inputNIsFinishedRendering(int)), this, SLOT(onInputNRenderingStateChanged(int)), Qt::QueuedConnection );
     QObject::connect( this, SIGNAL(previewImageComputed()), this, SLOT(onPreviewImageComputed()) );
     setCacheMode(DeviceCoordinateCache);
 
@@ -2389,6 +2402,39 @@ NodeGui::refreshRenderingIndicator()
             hasUI->getViewerTab()->refreshViewerRenderingState();
         }
     }
+}
+
+void
+NodeGui::refreshInputEdgeRenderingIndicator(int inputNb)
+{
+    if ( (inputNb < 0) || ( inputNb >= (int)_inputEdges.size() ) ) {
+        return;
+    }
+    Edge* edge = _inputEdges[inputNb];
+    if (!edge) {
+        return;
+    }
+    NodePtr node = getNode();
+    if (!node) {
+        return;
+    }
+    if (node->getIsInputNRenderingCounter(inputNb) >= 1) {
+        edge->turnOnRenderingColor();
+    } else {
+        edge->turnOffRenderingColor();
+    }
+}
+
+void
+NodeGui::onNodeRenderingStateChanged()
+{
+    refreshRenderingIndicator();
+}
+
+void
+NodeGui::onInputNRenderingStateChanged(int inputNb)
+{
+    refreshInputEdgeRenderingIndicator(inputNb);
 }
 
 void
