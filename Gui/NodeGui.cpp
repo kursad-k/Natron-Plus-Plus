@@ -170,6 +170,9 @@ NodeGui::NodeGui(QGraphicsItem *parent)
     , _previewH(NATRON_PREVIEW_HEIGHT)
     , _persistentMessage(NULL)
     , _stateIndicator(NULL)
+    , _renderStateSignalsConnected(false)
+    , _lastStateIndicatorColor()
+    , _lastStateIndicatorColorValid(false)
     , _mergeHintActive(false)
     , _streamIssuesWarning()
     , _disabledTopLeftBtmRight(NULL)
@@ -246,6 +249,13 @@ NodeGui::initialize(NodeGraph* dag,
     QObject::connect( internalNode.get(), SIGNAL(rightClickMenuKnobPopulated()), this, SLOT(onRightClickMenuKnobPopulated()) );
     QObject::connect( internalNode.get(), SIGNAL(inputEdgeLabelChanged(int, QString)), this, SLOT(onInputLabelChanged(int,QString)) );
     QObject::connect( internalNode.get(), SIGNAL(inputVisibilityChanged(int)), this, SLOT(onInputVisibilityChanged(int)) );
+
+    ///The Engine render state signals are deliberately NOT connected here. They are connected by
+    ///onJoinedActiveGraph(), which NodeGraph calls once this gui is actually a member of the
+    ///active graph, and dropped again by onRemovedFromActiveGraph() when it is moved to the
+    ///graph's trash. Tying them to graph membership rather than to construction is what keeps a
+    ///trashed node from waking the GUI, and gives one single place where a gui that joins a
+    ///graph mid render samples the counters whose signals it missed.
     QObject::connect( this, SIGNAL(previewImageComputed()), this, SLOT(onPreviewImageComputed()) );
     setCacheMode(DeviceCoordinateCache);
 
@@ -2300,19 +2310,20 @@ NodeGui::refreshStateIndicator()
     node->getPersistentMessage(&message, &type);
 
     bool showIndicator = true;
+    QColor indicatorColor;
     int value = node->getIsNodeRenderingCounter();
     bool isSelected = getIsSelected();
     if (value >= 1) {
-        _stateIndicator->setBrush(Qt::yellow);
+        indicatorColor = QColor(Qt::yellow);
     } else if (_mergeHintActive) {
-        _stateIndicator->setBrush(Qt::green);
+        indicatorColor = QColor(Qt::green);
     } else if (isSelected) {
-        _stateIndicator->setBrush(Qt::white);
+        indicatorColor = QColor(Qt::white);
     } else if ( !message.isEmpty() && ( (type == 1) || (type == 2) ) ) {
         if (type == 1) {
-            _stateIndicator->setBrush( QColor(128, 0, 0, 255) ); //< error
+            indicatorColor = QColor(128, 0, 0, 255); //< error
         } else if (type == 2) {
-            _stateIndicator->setBrush( QColor(80, 180, 0, 255) ); //< warning
+            indicatorColor = QColor(80, 180, 0, 255); //< warning
         }
     } else {
         showIndicator = false;
@@ -2326,11 +2337,24 @@ NodeGui::refreshStateIndicator()
             (*it)->setUseSelected(isSelected);
         }
     }
-    if ( showIndicator && !_stateIndicator->isVisible() ) {
-        _stateIndicator->show();
-    } else if ( !showIndicator && _stateIndicator->isVisible() ) {
-        _stateIndicator->hide();
-    } else {
+
+    const bool visibilityChanged = ( showIndicator != _stateIndicator->isVisible() );
+    const bool colorChanged = showIndicator &&
+                              ( !_lastStateIndicatorColorValid || (indicatorColor != _lastStateIndicatorColor) );
+
+    if (colorChanged) {
+        _stateIndicator->setBrush(indicatorColor);
+        _lastStateIndicatorColor = indicatorColor;
+        _lastStateIndicatorColorValid = true;
+    }
+
+    if (visibilityChanged) {
+        if (showIndicator) {
+            _stateIndicator->show();
+        } else {
+            _stateIndicator->hide();
+        }
+    } else if (colorChanged) {
         update();
     }
 }
@@ -2373,6 +2397,139 @@ NodeGui::refreshRenderingIndicator()
             hasUI->getViewerTab()->refreshViewerRenderingState();
         }
     }
+}
+
+void
+NodeGui::refreshInputEdgeRenderingIndicator(int inputNb)
+{
+    if ( (inputNb < 0) || ( inputNb >= (int)_inputEdges.size() ) ) {
+        return;
+    }
+    Edge* edge = _inputEdges[inputNb];
+    if (!edge) {
+        return;
+    }
+    NodePtr node = getNode();
+    if (!node) {
+        return;
+    }
+    if (node->getIsInputNRenderingCounter(inputNb) >= 1) {
+        edge->turnOnRenderingColor();
+    } else {
+        edge->turnOffRenderingColor();
+    }
+}
+
+bool
+NodeGui::hasActiveRenderState() const
+{
+    NodePtr node = getNode();
+
+    if (!node) {
+        return false;
+    }
+    if (node->getIsNodeRenderingCounter() >= 1) {
+        return true;
+    }
+    for (std::size_t i = 0; i < _inputEdges.size(); ++i) {
+        if (node->getIsInputNRenderingCounter(i) >= 1) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void
+NodeGui::setRenderStateSignalsConnected(bool connected)
+{
+    if (connected == _renderStateSignalsConnected) {
+        return;
+    }
+    NodePtr node = getNode();
+    if (!node) {
+        return;
+    }
+    Node* senderNode = node.get();
+
+    ///Queued because the Engine emits all four from render threads.
+    ///Node::notifyRenderingStarted() rate limits: it emits, and increments the counter, only
+    ///when enough time has passed or the counter is 0. A render whose start was skipped is never
+    ///counted and never ends either (EffectInstance's RAII guards call notify*Ended only when
+    ///the start emitted), so the signal count is not a render count. Never infer render state by
+    ///counting these signals, always read the counters, which is what the slots do.
+    if (connected) {
+        QObject::connect( senderNode, SIGNAL(renderingStarted()), this, SLOT(onNodeRenderingStateChanged()), Qt::QueuedConnection );
+        QObject::connect( senderNode, SIGNAL(renderingEnded()), this, SLOT(onNodeRenderingStateChanged()), Qt::QueuedConnection );
+        QObject::connect( senderNode, SIGNAL(inputNIsRendering(int)), this, SLOT(onInputNRenderingStateChanged(int)), Qt::QueuedConnection );
+        QObject::connect( senderNode, SIGNAL(inputNIsFinishedRendering(int)), this, SLOT(onInputNRenderingStateChanged(int)), Qt::QueuedConnection );
+    } else {
+        QObject::disconnect( senderNode, SIGNAL(renderingStarted()), this, SLOT(onNodeRenderingStateChanged()) );
+        QObject::disconnect( senderNode, SIGNAL(renderingEnded()), this, SLOT(onNodeRenderingStateChanged()) );
+        QObject::disconnect( senderNode, SIGNAL(inputNIsRendering(int)), this, SLOT(onInputNRenderingStateChanged(int)) );
+        QObject::disconnect( senderNode, SIGNAL(inputNIsFinishedRendering(int)), this, SLOT(onInputNRenderingStateChanged(int)) );
+    }
+    _renderStateSignalsConnected = connected;
+}
+
+void
+NodeGui::onJoinedActiveGraph()
+{
+    setRenderStateSignalsConnected(true);
+
+    ///A node can already be rendering when its gui joins the graph: created while a render is
+    ///running, or restored from the trash by an undo during one. The renderingStarted() that
+    ///would have told us was emitted before this gui was listening, or while it sat in the
+    ///trash, so sample the Engine counters once here rather than wait for a signal that has
+    ///already been and gone. Both calls below go through the change guarded refreshers, so this
+    ///costs no repaint and no timer when the node is idle.
+    refreshRenderingIndicator();
+    startRenderStateWatchdogIfActive();
+}
+
+void
+NodeGui::onRemovedFromActiveGraph()
+{
+    setRenderStateSignalsConnected(false);
+}
+
+void
+NodeGui::startRenderStateWatchdogIfActive()
+{
+    ///Only a state that is actually active needs the watchdog. The terminal renderingEnded(),
+    ///which arrives with the counters already back to zero, has been cleared by the direct
+    ///refresh in the slot below, so starting the timer for it would buy one pointless sweep per
+    ///render. The invariant that keeps this safe: every path that clears an indicator is either
+    ///refreshed directly by the slot that observed it, or is observed by a watchdog that some
+    ///genuinely active state started, and that watchdog keeps running until every counter in the
+    ///graph is back to zero.
+    if ( _graph && hasActiveRenderState() ) {
+        _graph->ensureRenderStateWatchdogRunning();
+    }
+}
+
+void
+NodeGui::onNodeRenderingStateChanged()
+{
+    ///A queued signal posted before this gui left the active graph is still delivered after the
+    ///disconnect, so drop it here rather than argue it is harmless: a gui that is not a member
+    ///of the graph must not refresh and must not start the watchdog.
+    if (!_renderStateSignalsConnected) {
+        return;
+    }
+    refreshRenderingIndicator();
+    startRenderStateWatchdogIfActive();
+}
+
+void
+NodeGui::onInputNRenderingStateChanged(int inputNb)
+{
+    ///See onNodeRenderingStateChanged(): drop signals queued before the disconnect.
+    if (!_renderStateSignalsConnected) {
+        return;
+    }
+    refreshInputEdgeRenderingIndicator(inputNb);
+    startRenderStateWatchdogIfActive();
 }
 
 void

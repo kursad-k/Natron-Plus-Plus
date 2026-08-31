@@ -428,6 +428,14 @@ protected:
 
 public Q_SLOTS:
 
+    ///Pushed by Engine/Node from a render thread (queued connections): refresh only this
+    ///node's render state instead of relying on the node graph's periodic sweep.
+    void onNodeRenderingStateChanged();
+
+    ///Pushed by Engine/Node when one of this node's inputs starts or stops rendering:
+    ///refresh only that input's edge.
+    void onInputNRenderingStateChanged(int inputNb);
+
     void onInputLabelChanged(int inputNb,const QString& label);
 
     void onInputVisibilityChanged(int inputNb);
@@ -507,6 +515,22 @@ public Q_SLOTS:
 
     void refreshRenderingIndicator();
 
+    ///Refreshes the rendering colour of a single input edge.
+    void refreshInputEdgeRenderingIndicator(int inputNb);
+
+    ///True while the Engine's counters report this node, or any of its inputs, as rendering.
+    bool hasActiveRenderState() const;
+
+    ///Called by NodeGraph when this gui becomes part of the active graph, whether it was just
+    ///created or restored from the graph's trash by an undo. Starts listening to the Engine's
+    ///render state signals and samples the counters once, because any renderingStarted() for a
+    ///render already in progress was emitted before this gui was listening.
+    void onJoinedActiveGraph();
+
+    ///Called by NodeGraph when this gui leaves the active graph for its trash. Stops listening,
+    ///so a trashed node can no longer wake the GUI up.
+    void onRemovedFromActiveGraph();
+
     void beginEditKnobs();
 
     void centerGraphOnIt();
@@ -581,6 +605,13 @@ private:
 
     void initializeInputsForInspector();
 
+    ///Connects or disconnects the four Engine render state signals. Idempotent.
+    void setRenderStateSignalsConnected(bool connected);
+
+    ///Starts the graph's render state watchdog, but only if the counters say this node, or one
+    ///of its inputs, is actually rendering right now.
+    void startRenderStateWatchdogIfActive();
+
 
     /*pointer to the dag*/
     NodeGraph* _graph;
@@ -615,6 +646,14 @@ private:
     int _previewW, _previewH;
     QGraphicsSimpleTextItem* _persistentMessage;
     NodeGraphRectItem* _stateIndicator;
+    ///Whether the Engine render state signals are currently connected. Kept so that connecting
+    ///and disconnecting are idempotent and cannot leave duplicate connections behind.
+    bool _renderStateSignalsConnected;
+    ///Cache of the appearance last applied to _stateIndicator, so that a refresh that
+    ///resolves to the exact same drawn state does not schedule a repaint. Without this,
+    ///the node graph render-state refresh repaints every node on every tick forever.
+    QColor _lastStateIndicatorColor;
+    bool _lastStateIndicatorColorValid;
     bool _mergeHintActive;
     NodeGuiIndicatorPtr _streamIssuesWarning;
     QGraphicsLineItem* _disabledTopLeftBtmRight;

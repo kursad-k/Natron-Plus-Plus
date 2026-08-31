@@ -236,6 +236,9 @@ Edge::setLabel(const QString &label)
 void
 Edge::turnOnRenderingColor()
 {
+    if (_imp->useRenderingColor) {
+        return;
+    }
     _imp->useRenderingColor = true;
     update();
 }
@@ -243,6 +246,9 @@ Edge::turnOnRenderingColor()
 void
 Edge::turnOffRenderingColor()
 {
+    if (!_imp->useRenderingColor) {
+        return;
+    }
     _imp->useRenderingColor = false;
     update();
 }
@@ -387,6 +393,9 @@ Edge::setDashed(bool dashed)
 void
 Edge::setUseHighlight(bool highlight)
 {
+    if (_imp->useHighlight == highlight) {
+        return;
+    }
     _imp->useHighlight = highlight;
     update();
 }
@@ -394,6 +403,9 @@ Edge::setUseHighlight(bool highlight)
 void
 Edge::setUseSelected(bool val)
 {
+    if (_imp->useSelected == val) {
+        return;
+    }
     _imp->useSelected = val;
     update();
 }

@@ -173,6 +173,11 @@ public:
 
     bool isDoingNavigatorRender() const;
 
+    ///Starts the render-state watchdog timer if it is not already running. Called by a NodeGui
+    ///when the Engine reports that its node, or one of its inputs, started rendering. The timer
+    ///stops itself again once no node in the graph reports render activity.
+    void ensureRenderStateWatchdogRunning();
+
 public Q_SLOTS:
 
     void deleteSelection();

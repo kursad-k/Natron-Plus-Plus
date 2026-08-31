@@ -184,13 +184,24 @@ NodeGraph::moveToTrash(NodeGui* node)
         }
     }
 
-    QMutexLocker l(&_imp->_nodesMutex);
-    for (NodesGuiList::iterator it = _imp->_nodes.begin(); it != _imp->_nodes.end(); ++it) {
-        if ( (*it).get() == node ) {
-            _imp->_nodesTrash.push_back(*it);
-            _imp->_nodes.erase(it);
-            break;
+    bool leftActiveGraph = false;
+    {
+        QMutexLocker l(&_imp->_nodesMutex);
+        for (NodesGuiList::iterator it = _imp->_nodes.begin(); it != _imp->_nodes.end(); ++it) {
+            if ( (*it).get() == node ) {
+                _imp->_nodesTrash.push_back(*it);
+                _imp->_nodes.erase(it);
+                leftActiveGraph = true;
+                break;
+            }
         }
+    }
+
+    ///Trashed guis stay alive so that an undo can restore them, and their Engine connections
+    ///would stay live with them, letting a deleted node keep waking the GUI. Drop the render
+    ///state connections here, outside the lock.
+    if (leftActiveGraph) {
+        node->onRemovedFromActiveGraph();
     }
 }
 
@@ -198,13 +209,23 @@ void
 NodeGraph::restoreFromTrash(NodeGui* node)
 {
     assert(node);
-    QMutexLocker l(&_imp->_nodesMutex);
-    for (NodesGuiList::iterator it = _imp->_nodesTrash.begin(); it != _imp->_nodesTrash.end(); ++it) {
-        if ( (*it).get() == node ) {
-            _imp->_nodes.push_back(*it);
-            _imp->_nodesTrash.erase(it);
-            break;
+    bool joinedActiveGraph = false;
+    {
+        QMutexLocker l(&_imp->_nodesMutex);
+        for (NodesGuiList::iterator it = _imp->_nodesTrash.begin(); it != _imp->_nodesTrash.end(); ++it) {
+            if ( (*it).get() == node ) {
+                _imp->_nodes.push_back(*it);
+                _imp->_nodesTrash.erase(it);
+                joinedActiveGraph = true;
+                break;
+            }
         }
+    }
+
+    ///Reconnect and resample: the node may have started, or finished, rendering while this gui
+    ///sat in the trash and deaf to its signals. Done outside the lock.
+    if (joinedActiveGraph) {
+        node->onJoinedActiveGraph();
     }
 }
 
@@ -270,10 +291,36 @@ NodeGraph::updateCacheSizeText()
 }
 
 void
+NodeGraph::ensureRenderStateWatchdogRunning()
+{
+    ///Only reached from the NodeGui render state slots, which are queued onto the GUI thread.
+    if ( !_imp->refreshRenderStateTimer.isActive() ) {
+        _imp->refreshRenderStateTimer.start(NATRON_NODES_RENDER_STATE_REFRESH_INTERVAL_MS);
+    }
+}
+
+void
 NodeGraph::onRefreshNodesRenderStateTimerTimeout()
 {
+    ///Node::notifyRenderingStarted() rate limits its renderingStarted() signal, so some render
+    ///state transitions never reach the per-node slots. This sweep is what catches them. All the
+    ///refreshers it calls are change guarded, so a sweep that finds nothing new repaints nothing.
+    bool graphIsRendering = false;
+
     for (NodesGuiList::const_iterator it = _imp->_nodes.begin(); it != _imp->_nodes.end(); ++it) {
         (*it)->refreshRenderingIndicator();
+        if ( (*it)->hasActiveRenderState() ) {
+            graphIsRendering = true;
+        }
+    }
+
+    ///Stop only on the ground truth, the Engine's render counters, never on signal bookkeeping:
+    ///overlapping renders on several nodes must keep the watchdog alive until the last one ends.
+    ///A counter going from 0 to 1 always emits renderingStarted() (Node::notifyRenderingStarted()
+    ///skips its rate limit when the counter is 0), so a render that begins after this stop is
+    ///guaranteed to restart the timer through ensureRenderStateWatchdogRunning().
+    if (!graphIsRendering) {
+        _imp->refreshRenderStateTimer.stop();
     }
 }
 

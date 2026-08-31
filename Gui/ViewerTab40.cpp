@@ -776,7 +776,7 @@ ViewerTab::refreshViewerRenderingState()
     int value = _imp->viewerNode->getNode()->getIsNodeRenderingCounter();
 
     if (value >= 1) {
-        _imp->refreshButton->setIcon(_imp->iconRefreshOn);
+        _imp->setRefreshButtonIcon(true);
         if (!_imp->processingTimingActive) {
             _imp->processingStatusClearTimer.stop();
             _imp->processingElapsedTimer.start();
@@ -786,7 +786,7 @@ ViewerTab::refreshViewerRenderingState()
         }
         onProcessingStatusTick();
     } else {
-        _imp->refreshButton->setIcon(_imp->iconRefreshOff);
+        _imp->setRefreshButtonIcon(false);
         if (_imp->processingTimingActive) {
             const qint64 elapsedMilliseconds = _imp->processingElapsedTimer.elapsed();
             _imp->processingTimingActive = false;

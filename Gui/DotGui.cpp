@@ -151,12 +151,13 @@ DotGui::refreshStateIndicator()
         showIndicator = false;
     }
 
+    //Nothing but the visibility of the indicator can change here, so when the visibility is
+    //already correct there is nothing to repaint. Repainting unconditionally made every Dot in
+    //the graph redraw on every node-graph render-state refresh tick.
     if ( showIndicator && !ellipseIndicator->isVisible() ) {
         ellipseIndicator->show();
     } else if ( !showIndicator && ellipseIndicator->isVisible() ) {
         ellipseIndicator->hide();
-    } else {
-        update();
     }
 }
 

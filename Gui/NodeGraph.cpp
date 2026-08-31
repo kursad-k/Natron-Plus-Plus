@@ -137,8 +137,12 @@ NodeGraph::NodeGraph(Gui* gui,
     _imp->_cacheSizeText->setBrush( QColor(200, 200, 200) );
     _imp->_cacheSizeText->setVisible(false);
 
+    ///This timer is a watchdog for renders that are actually in progress, not a permanent poll.
+    ///It is started by ensureRenderStateWatchdogRunning() when the Engine reports that a node
+    ///started rendering, and it stops itself once every render counter in the graph is back to
+    ///zero. Keeping it running while the graph is idle repainted every node 3.3 times a second
+    ///for the whole life of the application.
     QObject::connect( &_imp->refreshRenderStateTimer, SIGNAL(timeout()), this, SLOT(onRefreshNodesRenderStateTimerTimeout()) );
-    _imp->refreshRenderStateTimer.start(NATRON_NODES_RENDER_STATE_REFRESH_INTERVAL_MS);
 
     QObject::connect( &_imp->_refreshCacheTextTimer, SIGNAL(timeout()), this, SLOT(updateCacheSizeText()) );
     _imp->_refreshCacheTextTimer.start(NATRON_CACHE_SIZE_TEXT_REFRESH_INTERVAL_MS);
@@ -255,10 +259,29 @@ NodeGraph::notifyGuiClosing()
 void
 NodeGraph::onNodesCleared()
 {
+    ///Clearing the graph is a membership change like any other, so it has to leave listening
+    ///off as well, otherwise this is the one path that breaks the rule that a gui listens to the
+    ///Engine render state signals exactly while it is a member of this graph.
+    ///The snapshot is taken and the lists emptied in one critical section, then the guis are
+    ///disconnected outside it, matching how moveToTrash and restoreFromTrash treat connection
+    ///changes. Holding the snapshot also keeps the guis alive across the disconnect and moves
+    ///their destruction out of the lock, where the previous code ran it.
+    NodesGuiList nodes, trashedNodes;
     {
         QMutexLocker l(&_imp->_nodesMutex);
+        nodes = _imp->_nodes;
+        trashedNodes = _imp->_nodesTrash;
         _imp->_nodes.clear();
         _imp->_nodesTrash.clear();
+    }
+
+    for (NodesGuiList::const_iterator it = nodes.begin(); it != nodes.end(); ++it) {
+        (*it)->onRemovedFromActiveGraph();
+    }
+    ///Already disconnected when they were trashed, but onRemovedFromActiveGraph() is idempotent
+    ///and this keeps the rule stated in one place rather than relying on the earlier hook.
+    for (NodesGuiList::const_iterator it = trashedNodes.begin(); it != trashedNodes.end(); ++it) {
+        (*it)->onRemovedFromActiveGraph();
     }
 
     _imp->_selection.clear();
@@ -413,6 +436,10 @@ NodeGraph::createNodeGUI(const NodePtr & node,
         QMutexLocker l(&_imp->_nodesMutex);
         _imp->_nodes.push_back(node_ui);
     }
+
+    ///The gui is a member of the active graph from here on. Done outside the lock above because
+    ///it touches graphics items and may start the render state watchdog.
+    node_ui->onJoinedActiveGraph();
 
     //NodeGroup* parentIsGroup = dynamic_cast<NodeGroup*>(node->getGroup().get());;
     const std::list<NodePtr>& nodesBeingCreated = getGui()->getApp()->getNodesBeingCreated();
