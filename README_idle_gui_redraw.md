@@ -135,9 +135,13 @@ and both call `onJoinedActiveGraph()` immediately after the push, outside
 
 **Leave path.** `_nodesTrash` likewise has one insertion site,
 `NodeGraph::moveToTrash`, reached from `NodeGui::deactivate`, and it calls
-`onRemovedFromActiveGraph()`. `NodeGraph::deleteNodePermanantly` drops the gui
-without the hook, but that destroys it, and QObject disconnects everything
-when it goes.
+`onRemovedFromActiveGraph()`. `NodeGraph::onNodesCleared()`, which empties both
+lists when a project or group is cleared, disconnects every gui in both of
+them first, so that path leaves listening off too: it snapshots the lists and
+empties them in one critical section, then disconnects outside the lock, which
+also keeps the guis alive across the disconnect and moves their destruction
+out of the lock. `NodeGraph::deleteNodePermanantly` drops the gui without the
+hook, but that destroys it, and QObject disconnects everything when it goes.
 
 Disconnect and reconnect was chosen over an early return in the slots because
 the trash hooks are clean: `moveToTrash` and `restoreFromTrash` are the sole
@@ -156,10 +160,13 @@ reconnected slot clears the indicator directly and the watchdog stops on its
 next sweep. If the render finished while the gui sat in the trash, the
 resample reads zero and it restores clean, starting no timer.
 
-A queued signal already posted before a disconnect is still delivered. That is
-harmless: the slot refreshes a gui that is not in the graph through the same
-guarded refreshers, and any watchdog it starts stops on the next sweep, which
-cannot see a trashed node.
+A queued signal already posted before a disconnect is still delivered, so both
+slots early return while the connection flag is false. That makes a late
+signal harmless by construction rather than by argument: a gui that is not a
+member of the graph neither refreshes nor starts the watchdog. Even without
+the guard it would have been contained, since the refreshers are change
+guarded and a watchdog started that way stops on the next sweep, which cannot
+see a trashed node, but the graph should not be relying on that.
 
 The watchdog is also started only on an *active* observed state. The terminal
 `renderingEnded()` arrives with the counters already back to zero and is

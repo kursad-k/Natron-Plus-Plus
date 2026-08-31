@@ -2511,6 +2511,12 @@ NodeGui::startRenderStateWatchdogIfActive()
 void
 NodeGui::onNodeRenderingStateChanged()
 {
+    ///A queued signal posted before this gui left the active graph is still delivered after the
+    ///disconnect, so drop it here rather than argue it is harmless: a gui that is not a member
+    ///of the graph must not refresh and must not start the watchdog.
+    if (!_renderStateSignalsConnected) {
+        return;
+    }
     refreshRenderingIndicator();
     startRenderStateWatchdogIfActive();
 }
@@ -2518,6 +2524,10 @@ NodeGui::onNodeRenderingStateChanged()
 void
 NodeGui::onInputNRenderingStateChanged(int inputNb)
 {
+    ///See onNodeRenderingStateChanged(): drop signals queued before the disconnect.
+    if (!_renderStateSignalsConnected) {
+        return;
+    }
     refreshInputEdgeRenderingIndicator(inputNb);
     startRenderStateWatchdogIfActive();
 }

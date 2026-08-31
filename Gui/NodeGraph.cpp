@@ -259,10 +259,29 @@ NodeGraph::notifyGuiClosing()
 void
 NodeGraph::onNodesCleared()
 {
+    ///Clearing the graph is a membership change like any other, so it has to leave listening
+    ///off as well, otherwise this is the one path that breaks the rule that a gui listens to the
+    ///Engine render state signals exactly while it is a member of this graph.
+    ///The snapshot is taken and the lists emptied in one critical section, then the guis are
+    ///disconnected outside it, matching how moveToTrash and restoreFromTrash treat connection
+    ///changes. Holding the snapshot also keeps the guis alive across the disconnect and moves
+    ///their destruction out of the lock, where the previous code ran it.
+    NodesGuiList nodes, trashedNodes;
     {
         QMutexLocker l(&_imp->_nodesMutex);
+        nodes = _imp->_nodes;
+        trashedNodes = _imp->_nodesTrash;
         _imp->_nodes.clear();
         _imp->_nodesTrash.clear();
+    }
+
+    for (NodesGuiList::const_iterator it = nodes.begin(); it != nodes.end(); ++it) {
+        (*it)->onRemovedFromActiveGraph();
+    }
+    ///Already disconnected when they were trashed, but onRemovedFromActiveGraph() is idempotent
+    ///and this keeps the rule stated in one place rather than relying on the earlier hook.
+    for (NodesGuiList::const_iterator it = trashedNodes.begin(); it != trashedNodes.end(); ++it) {
+        (*it)->onRemovedFromActiveGraph();
     }
 
     _imp->_selection.clear();
