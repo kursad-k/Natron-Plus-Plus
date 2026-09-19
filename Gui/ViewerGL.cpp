@@ -4288,8 +4288,13 @@ ViewerGL::getLastRenderedImageForClipboard(int textureIndex,
 
         // A full-resolution tile can outlive a later proxy render. Reuse it
         // only when its ImageKey identifies the same frame, view, graph state,
-        // draft state and input scale as the image currently on screen.
-        if (!image || !displayedImage || !(image->getKey() == displayedImage->getKey())) {
+        // draft state and input scale as the image currently on screen. The
+        // image must also cover the complete ROI from the explicit full-frame
+        // clipboard render (which may legitimately be clipped by project or
+        // user ROI settings).
+        if (!image || !displayedImage ||
+            !(image->getKey() == displayedImage->getKey()) ||
+            !image->getBounds().contains(texture.roiNotRoundedToTileSize)) {
             if (needsFullResolution) {
                 *needsFullResolution = true;
             }

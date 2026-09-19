@@ -441,6 +441,23 @@ ViewerTab::refresh()
 void
 ViewerTab::copyCurrentImageToClipboard()
 {
+    // A cached mipmap-zero image may cover only the viewport ROI. Always
+    // complete an explicit full-frame render before exporting so the
+    // clipboard receives the complete requested frame.
+    if (!_imp->copyImagePending) {
+        _imp->copyImagePending = true;
+        _imp->restoreFullFrameAfterCopy = !isFullFrameProcessingEnabled();
+        _imp->copyImageButton->setEnabled(false);
+        if (_imp->restoreFullFrameAfterCopy) {
+            _imp->fullFrameProcessingButton->setChecked(true);
+            onFullFrameButtonToggle(true);
+        } else {
+            refresh(false);
+        }
+
+        return;
+    }
+
     bool needsFullResolution = false;
     const QImage image = _imp->viewer->getLastRenderedImageForClipboard(0, &needsFullResolution);
     if ( !image.isNull() ) {
@@ -475,15 +492,6 @@ ViewerTab::copyCurrentImageToClipboard()
         return;
     }
 
-    _imp->copyImagePending = true;
-    _imp->restoreFullFrameAfterCopy = !isFullFrameProcessingEnabled();
-    _imp->copyImageButton->setEnabled(false);
-    if (_imp->restoreFullFrameAfterCopy) {
-        _imp->fullFrameProcessingButton->setChecked(true);
-        onFullFrameButtonToggle(true);
-    } else {
-        refresh(false);
-    }
 }
 
 void
