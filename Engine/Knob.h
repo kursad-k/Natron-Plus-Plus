@@ -2448,6 +2448,17 @@ public:
 
     void setMultipleParamsEditLevel(KnobHolder::MultipleParamsEditEnum level);
 
+    /**
+     * @brief Mark value changes made by one accepted viewer-overlay drag.
+     *
+     * Unlike setMultipleParamsEditLevel(), this does not block evaluation.  It
+     * only gives the undo commands produced by successive overlay actions a
+     * stable identity, so interactive rendering remains live during the drag.
+     */
+    void beginOverlayUndoGesture();
+    void endOverlayUndoGesture();
+    U64 getOverlayUndoGestureID() const;
+
     virtual bool isProject() const
     {
         return false;

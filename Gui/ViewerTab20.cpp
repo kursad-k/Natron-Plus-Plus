@@ -58,6 +58,26 @@ GCC_DIAG_UNUSED_PRIVATE_FIELD_ON
 
 NATRON_NAMESPACE_ENTER
 
+namespace {
+
+class OverlayUndoGestureEnd_RAII
+{
+    ViewerTabPrivate* _viewer;
+
+public:
+    explicit OverlayUndoGestureEnd_RAII(ViewerTabPrivate* viewer)
+        : _viewer(viewer)
+    {
+    }
+
+    ~OverlayUndoGestureEnd_RAII()
+    {
+        _viewer->endOverlayUndoGesture();
+    }
+};
+
+} // namespace
+
 #ifdef NATRON_TRANSFORM_AFFECTS_OVERLAYS
 //OpenGL is column-major for matrixes
 static void
@@ -240,6 +260,10 @@ ViewerTab::notifyOverlaysPenDown(const RenderScale & renderScale,
                                  double pressure,
                                  double timestamp)
 {
+    // A new press cancels any captured gesture whose release was lost (for
+    // example because its node was removed from the active overlay list).
+    _imp->endOverlayUndoGesture();
+
     if ( !getGui()->getApp() || getGui()->getApp()->isClosing() ) {
         return false;
     }
@@ -270,6 +294,7 @@ ViewerTab::notifyOverlaysPenDown(const RenderScale & renderScale,
             continue;
         }
         if ( notifyOverlaysPenDown_internal(*it, renderScale, pen, viewportPos, pos, pressure, transformedTime) ) {
+            _imp->overlayUndoGestureOwner = *it;
             return true;
         }
     }
@@ -482,6 +507,7 @@ ViewerTab::notifyOverlaysPenUp(const RenderScale & renderScale,
                                double pressure,
                                double timestamp)
 {
+    OverlayUndoGestureEnd_RAII endGesture(_imp.get());
     bool didSomething = false;
 
     if ( !getGui()->getApp() || getGui()->getApp()->isClosing() ) {
@@ -962,6 +988,7 @@ ViewerTab::notifyOverlaysFocusGained(const RenderScale & renderScale)
 bool
 ViewerTab::notifyOverlaysFocusLost(const RenderScale & renderScale)
 {
+    OverlayUndoGestureEnd_RAII endGesture(_imp.get());
     if ( !getGui()->getApp() || getGui()->getApp()->isClosing() ) {
         return false;
     }

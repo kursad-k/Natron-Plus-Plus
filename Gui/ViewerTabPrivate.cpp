@@ -165,8 +165,27 @@ ViewerTabPrivate::ViewerTabPrivate(ViewerTab* publicInterface,
     , fps(24.)
     , hasPenDown(false)
     , hasCaughtPenMotionWhileDragging(false)
+    , overlayUndoGestureOwner()
 {
     infoWidget[0] = infoWidget[1] = NULL;
+}
+
+ViewerTabPrivate::~ViewerTabPrivate()
+{
+    endOverlayUndoGesture();
+}
+
+void
+ViewerTabPrivate::endOverlayUndoGesture()
+{
+    NodePtr owner = overlayUndoGestureOwner.lock();
+    overlayUndoGestureOwner.reset();
+    if (owner) {
+        EffectInstancePtr effect = owner->getEffectInstance();
+        if (effect) {
+            effect->endOverlayUndoGesture();
+        }
+    }
 }
 
 #ifdef NATRON_TRANSFORM_AFFECTS_OVERLAYS

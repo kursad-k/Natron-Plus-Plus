@@ -1041,6 +1041,7 @@ Knob<T>::setValue(const T & v,
 
     KnobHelper::ValueChangedReturnCodeEnum ret = eValueChangedReturnCodeNoKeyframeAdded;
     KnobHolder* holder =  getHolder();
+    const U64 overlayUndoGestureID = holder && holder->isDoingInteractAction() ? holder->getOverlayUndoGestureID() : 0;
 
 #ifdef DEBUG
     if ( holder && (reason == eValueChangedReasonPluginEdited) ) {
@@ -1051,7 +1052,30 @@ Knob<T>::setValue(const T & v,
     }
 #endif
 
-    if ( holder && (reason == eValueChangedReasonPluginEdited) && getKnobGuiPointer() ) {
+    if ( holder && getKnobGuiPointer() &&
+         ( (reason == eValueChangedReasonPluginEdited) ||
+           overlayUndoGestureID ) ) {
+        // A viewer-overlay gesture is a longer-lived undo transaction than an
+        // OFX edit block.  Route every event through the multi-edit command,
+        // without holding beginChanges() across the drag (which would defer
+        // interactive rendering).
+        if ( overlayUndoGestureID && !get_SetValueRecursionLevel() ) {
+            Variant vari;
+            valueToVariant(v, &vari);
+            {
+                QMutexLocker l(&_setValueRecursionLevelMutex);
+                ++_setValueRecursionLevel;
+            }
+            if (_signalSlotHandler) {
+                _signalSlotHandler->s_appendParamEditChange(reason, vari, view, dimension, 0, true, false);
+            }
+            {
+                QMutexLocker l(&_setValueRecursionLevelMutex);
+                --_setValueRecursionLevel;
+            }
+
+            return ret;
+        }
         KnobHolder::MultipleParamsEditEnum paramEditLevel = holder->getMultipleParamsEditLevel();
         switch (paramEditLevel) {
         case KnobHolder::eMultipleParamsEditOff:
@@ -1452,6 +1476,7 @@ Knob<T>::setValueAtTime(double time,
 
     KnobHelper::ValueChangedReturnCodeEnum ret = eValueChangedReturnCodeNoKeyframeAdded;
     KnobHolder* holder =  getHolder();
+    const U64 overlayUndoGestureID = holder && holder->isDoingInteractAction() ? holder->getOverlayUndoGestureID() : 0;
 
 #ifdef DEBUG
     if ( holder && (reason == eValueChangedReasonPluginEdited) ) {
@@ -1462,7 +1487,27 @@ Knob<T>::setValueAtTime(double time,
     }
 #endif
 
-    if ( holder && (reason == eValueChangedReasonPluginEdited) && getKnobGuiPointer() ) {
+    if ( holder && getKnobGuiPointer() &&
+         ( (reason == eValueChangedReasonPluginEdited) ||
+           overlayUndoGestureID ) ) {
+        if ( overlayUndoGestureID && !get_SetValueRecursionLevel() ) {
+            {
+                QMutexLocker l(&_setValueRecursionLevelMutex);
+                ++_setValueRecursionLevel;
+            }
+
+            Variant vari;
+            valueToVariant(v, &vari);
+            if (_signalSlotHandler) {
+                _signalSlotHandler->s_appendParamEditChange(reason, vari, view, dimension, time, true, true);
+            }
+            {
+                QMutexLocker l(&_setValueRecursionLevelMutex);
+                --_setValueRecursionLevel;
+            }
+
+            return eValueChangedReturnCodeKeyframeAdded;
+        }
         KnobHolder::MultipleParamsEditEnum paramEditLevel = holder->getMultipleParamsEditLevel();
         switch (paramEditLevel) {
         case KnobHolder::eMultipleParamsEditOff:

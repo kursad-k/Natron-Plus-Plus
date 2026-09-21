@@ -4875,6 +4875,8 @@ struct KnobHolder::KnobHolderPrivate
     mutable QMutex paramsEditLevelMutex;
     KnobHolder::MultipleParamsEditEnum paramsEditLevel;
     int paramsEditRecursionLevel;
+    mutable QMutex overlayUndoGestureMutex;
+    U64 overlayUndoGestureID;
     mutable QMutex evaluationBlockedMutex;
     int evaluationBlocked;
 
@@ -4902,6 +4904,8 @@ struct KnobHolder::KnobHolderPrivate
         , isDequeingValuesSet(false)
         , paramsEditLevel(eMultipleParamsEditOff)
         , paramsEditRecursionLevel(0)
+        , overlayUndoGestureMutex()
+        , overlayUndoGestureID(0)
         , evaluationBlockedMutex()
         , evaluationBlocked(0)
         , canCurrentlySetValue(true)
@@ -4930,6 +4934,8 @@ struct KnobHolder::KnobHolderPrivate
     , isDequeingValuesSet(other.isDequeingValuesSet)
     , paramsEditLevel(other.paramsEditLevel)
     , paramsEditRecursionLevel(other.paramsEditRecursionLevel)
+    , overlayUndoGestureMutex()
+    , overlayUndoGestureID(0)
     , evaluationBlockedMutex()
     , evaluationBlocked(0)
     , canCurrentlySetValue(other.canCurrentlySetValue)
@@ -5983,6 +5989,42 @@ KnobHolder::setMultipleParamsEditLevel(KnobHolder::MultipleParamsEditEnum level)
             ++_imp->paramsEditRecursionLevel;
         }
     }
+}
+
+void
+KnobHolder::beginOverlayUndoGesture()
+{
+    // Overlay actions are dispatched on the main thread, but keep ID
+    // allocation protected so the contract remains safe if that changes.
+    static QMutex nextGestureIDMutex;
+    static U64 nextGestureID = 0;
+
+    U64 newGestureID;
+    {
+        QMutexLocker l(&nextGestureIDMutex);
+        newGestureID = ++nextGestureID;
+        if (newGestureID == 0) {
+            newGestureID = ++nextGestureID;
+        }
+    }
+    {
+        QMutexLocker l(&_imp->overlayUndoGestureMutex);
+        _imp->overlayUndoGestureID = newGestureID;
+    }
+}
+
+void
+KnobHolder::endOverlayUndoGesture()
+{
+    QMutexLocker l(&_imp->overlayUndoGestureMutex);
+    _imp->overlayUndoGestureID = 0;
+}
+
+U64
+KnobHolder::getOverlayUndoGestureID() const
+{
+    QMutexLocker l(&_imp->overlayUndoGestureMutex);
+    return _imp->overlayUndoGestureID;
 }
 
 AppInstancePtr

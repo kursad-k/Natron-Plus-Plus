@@ -239,6 +239,7 @@ MultipleKnobEditsUndoCommand::MultipleKnobEditsUndoCommand(const KnobGuiPtr& kno
     , createNew(createNew)
     , firstRedoCalled(false)
     , _reason(reason)
+    , _overlayGestureID(0)
 {
     if (createNew) {
         //qDebug() << "new MultipleKnobEditsUndoCommand";
@@ -255,6 +256,9 @@ MultipleKnobEditsUndoCommand::MultipleKnobEditsUndoCommand(const KnobGuiPtr& kno
     vlist.push_back(v);
 
     KnobHolder* holder = knob->getKnob()->getHolder();
+    if (holder && holder->isDoingInteractAction()) {
+        _overlayGestureID = holder->getOverlayUndoGestureID();
+    }
     EffectInstance* effect = dynamic_cast<EffectInstance*>(holder);
     QString holderName;
     if (effect) {
@@ -525,8 +529,13 @@ MultipleKnobEditsUndoCommand::mergeWith(const QUndoCommand *command)
         return false;
     }
 
+    const bool isOverlayGesture = _overlayGestureID || knobCommand->_overlayGestureID;
+    if (isOverlayGesture && (_overlayGestureID != knobCommand->_overlayGestureID)) {
+        return false;
+    }
+
     // if all knobs from the new command are included in the old command, ignore the createNew flag and merge them anyway
-    if (knobCommand->createNew) {
+    if (knobCommand->createNew && !isOverlayGesture) {
         bool ignoreCreateNew = false;
         //qDebug() << "mergeWith" << knobs.size() << "with" << knobCommand->knobs.size();
         if ( knobs.size() >= knobCommand->knobs.size() ) {

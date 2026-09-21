@@ -212,9 +212,11 @@ struct ViewerTabPrivate
 
     bool hasPenDown;
     bool hasCaughtPenMotionWhileDragging;
+    NodeWPtr overlayUndoGestureOwner;
 
     ViewerTabPrivate(ViewerTab* publicInterface,
                      ViewerInstance* node);
+    ~ViewerTabPrivate();
 
 #ifdef NATRON_TRANSFORM_AFFECTS_OVERLAYS
     // return the tronsform to apply to the overlay as a 3x3 homography in canonical coordinates
@@ -241,6 +243,8 @@ struct ViewerTabPrivate
 
     // Returns true if this node has a viewer context but it is not active
     bool hasInactiveNodeViewerContext(const NodePtr& node);
+
+    void endOverlayUndoGesture();
 };
 
 NATRON_NAMESPACE_EXIT

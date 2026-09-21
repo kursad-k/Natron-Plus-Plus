@@ -83,6 +83,38 @@ NATRON_NAMESPACE_ENTER
 class KnobFile;
 class KnobOutputFile;
 
+namespace {
+
+class OverlayUndoGestureScope
+{
+    KnobHolder* _holder;
+    bool _keepGesture;
+
+public:
+    OverlayUndoGestureScope(KnobHolder* holder, bool beginGesture)
+        : _holder(holder)
+        , _keepGesture(false)
+    {
+        if (beginGesture) {
+            _holder->beginOverlayUndoGesture();
+        }
+    }
+
+    ~OverlayUndoGestureScope()
+    {
+        if (!_keepGesture) {
+            _holder->endOverlayUndoGesture();
+        }
+    }
+
+    void keepGesture()
+    {
+        _keepGesture = true;
+    }
+};
+
+} // namespace
+
 
 void
 EffectInstance::addThreadLocalInputImageTempPointer(int inputNb,
@@ -3327,10 +3359,13 @@ EffectInstance::onOverlayPenDown_public(double time,
 {
     ///cannot be run in another thread
     assert( QThread::currentThread() == qApp->thread() );
+    OverlayUndoGestureScope gestureScope(this, true);
     if ( !hasOverlay()  && !getNode()->hasHostOverlay() ) {
         return false;
     }
 
+    // Start before dispatch so parameter changes made by penDown itself carry
+    // the gesture identity.  A rejected interact immediately drops it.
     RenderScale actualScale;
     if ( !canHandleRenderScaleForOverlays() ) {
         actualScale = RenderScale::identity;
@@ -3358,6 +3393,9 @@ EffectInstance::onOverlayPenDown_public(double time,
         _imp->setDuringInteractAction(false);
     }
     checkIfRenderNeeded();
+    if (ret) {
+        gestureScope.keepGesture();
+    }
 
     return ret;
 }
@@ -3463,6 +3501,7 @@ EffectInstance::onOverlayPenUp_public(double time,
 {
     ///cannot be run in another thread
     assert( QThread::currentThread() == qApp->thread() );
+    OverlayUndoGestureScope gestureScope(this, false);
     if ( !hasOverlay()  && !getNode()->hasHostOverlay() ) {
         return false;
     }
@@ -3646,6 +3685,7 @@ EffectInstance::onOverlayFocusLost_public(double time,
 {
     ///cannot be run in another thread
     assert( QThread::currentThread() == qApp->thread() );
+    OverlayUndoGestureScope gestureScope(this, false);
     if ( !hasOverlay() && !getNode()->hasHostOverlay() ) {
         return false;
     }

@@ -345,6 +345,7 @@ private:
     bool createNew;
     bool firstRedoCalled;
     ValueChangedReasonEnum _reason;
+    U64 _overlayGestureID;
 
 public:
 
