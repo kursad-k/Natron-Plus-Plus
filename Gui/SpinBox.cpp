@@ -643,6 +643,10 @@ SpinBox::wheelEvent(QWheelEvent* e)
     if ( modCASIsControl(e) ) {
         shift = -1;
     }
+    // This vertical wheel event belongs to the focused numeric control, even
+    // when the value is already at a bound. Do not let the Properties
+    // QScrollArea consume the same gesture.
+    e->accept();
     increment(delta, shift);
 }
 
