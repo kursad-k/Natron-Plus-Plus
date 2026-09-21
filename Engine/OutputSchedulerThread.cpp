@@ -142,6 +142,7 @@ struct ProducedFrame
     BufferableObjectPtrList frames;
     U64 age;
     RenderStatsPtr stats;
+    bool success;
 };
 
 struct ProducedFrameCompareAgeLess
@@ -2946,6 +2947,7 @@ struct RenderEnginePrivate
     {
         bool enableStats;
         bool enableAbort;
+        std::vector<U64> completionRequestIDs;
     };
 
     /*
@@ -2954,6 +2956,7 @@ struct RenderEnginePrivate
        This is only accessed on the main thread
      */
     std::list<RefreshRequest> refreshQueue;
+    U64 nextCompletionRequestID;
 
     RenderEnginePrivate(const OutputEffectInstancePtr& output)
         : schedulerCreationLock()
@@ -2965,6 +2968,7 @@ struct RenderEnginePrivate
         , pbMode(ePlaybackModeLoop)
         , currentFrameScheduler(0)
         , refreshQueue()
+        , nextCompletionRequestID(1)
     {
     }
 };
@@ -3038,34 +3042,36 @@ RenderEngine::onCurrentFrameRenderRequestPosted()
 {
     assert( QThread::currentThread() == qApp->thread() );
 
-    //Okay we are at the end of the event loop, concatenate all similar events
-    RenderEnginePrivate::RefreshRequest r;
-    bool rSet = false;
+    // We are at the end of the event loop: coalesce consecutive equivalent
+    // refreshes, while retaining every opt-in completion request on the render
+    // that will actually satisfy it.
     while ( !_imp->refreshQueue.empty() ) {
-        const RenderEnginePrivate::RefreshRequest& queueBegin = _imp->refreshQueue.front();
-        if (!rSet) {
-            rSet = true;
-        } else {
-            if ( (queueBegin.enableAbort == r.enableAbort) && (queueBegin.enableStats == r.enableStats) ) {
-                _imp->refreshQueue.pop_front();
-                continue;
-            }
-        }
-        r = queueBegin;
-        renderCurrentFrameInternal(r.enableStats, r.enableAbort);
+        RenderEnginePrivate::RefreshRequest r = _imp->refreshQueue.front();
         _imp->refreshQueue.pop_front();
+        while ( !_imp->refreshQueue.empty() &&
+                (_imp->refreshQueue.front().enableAbort == r.enableAbort) &&
+                (_imp->refreshQueue.front().enableStats == r.enableStats) ) {
+            const std::vector<U64>& mergedIDs = _imp->refreshQueue.front().completionRequestIDs;
+            r.completionRequestIDs.insert(r.completionRequestIDs.end(), mergedIDs.begin(), mergedIDs.end());
+            _imp->refreshQueue.pop_front();
+        }
+        renderCurrentFrameInternal(r.enableStats, r.enableAbort, r.completionRequestIDs);
     }
 }
 
 void
 RenderEngine::renderCurrentFrameInternal(bool enableRenderStats,
-                                         bool canAbort)
+                                         bool canAbort,
+                                         const std::vector<U64>& completionRequestIDs)
 {
     assert( QThread::currentThread() == qApp->thread() );
 
     ViewerInstance* isViewer = dynamic_cast<ViewerInstance*>( _imp->output.lock().get() );
     if (!isViewer) {
         qDebug() << "RenderEngine::renderCurrentFrame for a writer is unsupported";
+        for (std::vector<U64>::const_iterator it = completionRequestIDs.begin(); it != completionRequestIDs.end(); ++it) {
+            s_currentFrameRenderFinished(*it, false);
+        }
 
         return;
     }
@@ -3082,6 +3088,9 @@ RenderEngine::renderCurrentFrameInternal(bool enableRenderStats,
             std::vector<ViewIdx> lastViews;
             _imp->scheduler->getLastRunArgs(&lastDirection, &lastViews);
             _imp->scheduler->renderFromCurrentFrame( enableRenderStats, lastViews,  lastDirection);
+            for (std::vector<U64>::const_iterator it = completionRequestIDs.begin(); it != completionRequestIDs.end(); ++it) {
+                s_currentFrameRenderFinished(*it, false);
+            }
 
             return;
         }
@@ -3096,10 +3105,10 @@ RenderEngine::renderCurrentFrameInternal(bool enableRenderStats,
     }
 
     if (!_imp->currentFrameScheduler) {
-        _imp->currentFrameScheduler = new ViewerCurrentFrameRequestScheduler(isViewer);
+        _imp->currentFrameScheduler = new ViewerCurrentFrameRequestScheduler(isViewer, this);
     }
 
-    _imp->currentFrameScheduler->renderCurrentFrame(enableRenderStats, canAbort);
+    _imp->currentFrameScheduler->renderCurrentFrame(enableRenderStats, canAbort, completionRequestIDs);
 }
 
 void
@@ -3112,6 +3121,28 @@ RenderEngine::renderCurrentFrame(bool enableRenderStats,
     r.enableAbort = canAbort;
     _imp->refreshQueue.push_back(r);
     Q_EMIT currentFrameRenderRequestPosted();
+}
+
+U64
+RenderEngine::renderCurrentFrameWithCompletion(bool enableRenderStats,
+                                               bool canAbort)
+{
+    assert( QThread::currentThread() == qApp->thread() );
+    RenderEnginePrivate::RefreshRequest r;
+    r.enableStats = enableRenderStats;
+    r.enableAbort = canAbort;
+
+    const U64 requestID = _imp->nextCompletionRequestID;
+    if (_imp->nextCompletionRequestID == std::numeric_limits<U64>::max()) {
+        _imp->nextCompletionRequestID = 1;
+    } else {
+        ++_imp->nextCompletionRequestID;
+    }
+    r.completionRequestIDs.push_back(requestID);
+    _imp->refreshQueue.push_back(r);
+    Q_EMIT currentFrameRenderRequestPosted();
+
+    return requestID;
 }
 
 void
@@ -3384,6 +3415,7 @@ public:
     RotoStrokeItemWPtr strokeItem;
     ViewerArgsPtr args[2];
     bool isRotoNeatRender;
+    bool renderSucceeded;
 
     CurrentFrameFunctorArgs()
         : GenericThreadStartArgs()
@@ -3399,6 +3431,7 @@ public:
         , strokeItem()
         , args()
         , isRotoNeatRender(false)
+        , renderSucceeded(false)
     {
     }
 
@@ -3425,6 +3458,7 @@ public:
         , strokeItem(strokeItem)
         , args()
         , isRotoNeatRender(isRotoNeatRender)
+        , renderSucceeded(false)
     {
         if (isRotoPaintRequest && isRotoNeatRender) {
             isRotoPaintRequest->getRotoContext()->setIsDoingNeatRender(true);
@@ -3445,6 +3479,7 @@ class RenderCurrentFrameFunctorRunnable;
 struct ViewerCurrentFrameRequestSchedulerPrivate
 {
     ViewerInstance* viewer;
+    RenderEngine* engine;
     QThreadPool* threadPool;
     QMutex producedFramesMutex;
     ProducedFrameSet producedFrames;
@@ -3462,9 +3497,12 @@ struct ViewerCurrentFrameRequestSchedulerPrivate
 
     // Used to attribute an age to each renderCurrentFrameRequest
     U64 ageCounter;
+    QMutex trackedRequestsMutex;
+    std::set<U64> trackedRequests;
 
-    ViewerCurrentFrameRequestSchedulerPrivate(ViewerInstance* viewer)
+    ViewerCurrentFrameRequestSchedulerPrivate(ViewerInstance* viewer, RenderEngine* engine)
         : viewer(viewer)
+        , engine(engine)
         , threadPool( QThreadPool::globalInstance() )
         , producedFramesMutex()
         , producedFrames()
@@ -3473,6 +3511,8 @@ struct ViewerCurrentFrameRequestSchedulerPrivate
         , currentFrameRenderTasksCond()
         , currentFrameRenderTasks()
         , ageCounter(0)
+        , trackedRequestsMutex()
+        , trackedRequests()
     {
     }
 
@@ -3511,7 +3551,8 @@ struct ViewerCurrentFrameRequestSchedulerPrivate
 
     void notifyFrameProduced(const BufferableObjectPtrList& frames,
                              const RenderStatsPtr& stats,
-                             U64 age)
+                             U64 age,
+                             bool success)
     {
         QMutexLocker k(&producedFramesMutex);
         ProducedFrame p;
@@ -3519,8 +3560,39 @@ struct ViewerCurrentFrameRequestSchedulerPrivate
         p.frames = frames;
         p.age = age;
         p.stats = stats;
+        p.success = success;
         producedFrames.insert(p);
         producedFramesNotEmpty.wakeOne();
+    }
+
+    void registerTrackedRequests(const std::vector<U64>& requestIDs)
+    {
+        QMutexLocker k(&trackedRequestsMutex);
+        trackedRequests.insert(requestIDs.begin(), requestIDs.end());
+    }
+
+    std::vector<U64> takeTrackedRequests(const std::vector<U64>& requestIDs)
+    {
+        std::vector<U64> pending;
+        QMutexLocker k(&trackedRequestsMutex);
+        for (std::vector<U64>::const_iterator it = requestIDs.begin(); it != requestIDs.end(); ++it) {
+            std::set<U64>::iterator found = trackedRequests.find(*it);
+            if (found != trackedRequests.end()) {
+                pending.push_back(*it);
+                trackedRequests.erase(found);
+            }
+        }
+
+        return pending;
+    }
+
+    std::vector<U64> takeAllTrackedRequests()
+    {
+        QMutexLocker k(&trackedRequestsMutex);
+        std::vector<U64> pending(trackedRequests.begin(), trackedRequests.end());
+        trackedRequests.clear();
+
+        return pending;
     }
 
     void processProducedFrame(const RenderStatsPtr& stats, const BufferableObjectPtrList& frames);
@@ -3564,6 +3636,7 @@ public:
         } catch (...) {
             stat = ViewerInstance::eViewerRenderRetCodeFail;
         }
+        _args->renderSucceeded = stat == ViewerInstance::eViewerRenderRetCodeRender;
 
         if (stat == ViewerInstance::eViewerRenderRetCodeFail) {
             ///Don't report any error message otherwise we will flood the viewer with irrelevant messages such as
@@ -3591,7 +3664,7 @@ public:
                 }
             }
 #endif
-            _args->scheduler->notifyFrameProduced(ret, _args->stats, _args->request->age);
+            _args->scheduler->notifyFrameProduced(ret, _args->stats, _args->request->age, _args->renderSucceeded);
         } else {
             assert( QThread::currentThread() == qApp->thread() );
             _args->scheduler->processProducedFrame(_args->stats, ret);
@@ -3613,9 +3686,13 @@ public:
 
     RenderStatsPtr stats;
     BufferableObjectPtrList frames;
+    std::vector<U64> completionRequestIDs;
+    bool success;
 
     ViewerCurrentFrameRequestSchedulerExecOnMT()
         : GenericThreadExecOnMainThreadArgs()
+        , completionRequestIDs()
+        , success(false)
     {
     }
 
@@ -3626,9 +3703,10 @@ public:
 
 typedef std::shared_ptr<ViewerCurrentFrameRequestSchedulerExecOnMT> ViewerCurrentFrameRequestSchedulerExecOnMTPtr;
 
-ViewerCurrentFrameRequestScheduler::ViewerCurrentFrameRequestScheduler(ViewerInstance* viewer)
+ViewerCurrentFrameRequestScheduler::ViewerCurrentFrameRequestScheduler(ViewerInstance* viewer,
+                                                                       RenderEngine* engine)
     : GenericSchedulerThread()
-    , _imp( new ViewerCurrentFrameRequestSchedulerPrivate(viewer) )
+    , _imp( new ViewerCurrentFrameRequestSchedulerPrivate(viewer, engine) )
 {
     setThreadName("ViewerCurrentFrameRequestScheduler");
 }
@@ -3694,6 +3772,7 @@ ViewerCurrentFrameRequestScheduler::threadLoopOnce(const GenericThreadStartArgsP
 
             mtArgs->frames = found->frames;
             mtArgs->stats = found->stats;
+            mtArgs->success = found->success;
 
             // Erase from the produced frames all renders that are older that the age we want to render
             // since they are no longer going to be used.
@@ -3711,6 +3790,8 @@ ViewerCurrentFrameRequestScheduler::threadLoopOnce(const GenericThreadStartArgsP
 #endif
         }
     } // QMutexLocker k(&_imp->producedQueueMutex);
+
+    mtArgs->completionRequestIDs = args->completionRequestIDs;
 
 
     if (state == eThreadStateActive) {
@@ -3738,6 +3819,17 @@ ViewerCurrentFrameRequestScheduler::executeOnMainThread(const GenericThreadExecO
     assert(args);
     if (args) {
         _imp->processProducedFrame(args->stats, args->frames);
+        finishTrackedRequests(args->completionRequestIDs, args->success);
+    }
+}
+
+void
+ViewerCurrentFrameRequestScheduler::finishTrackedRequests(const std::vector<U64>& requestIDs,
+                                                           bool success)
+{
+    const std::vector<U64> pending = _imp->takeTrackedRequests(requestIDs);
+    for (std::vector<U64>::const_iterator it = pending.begin(); it != pending.end(); ++it) {
+        _imp->engine->s_currentFrameRenderFinished(*it, success);
     }
 }
 
@@ -3783,12 +3875,20 @@ ViewerCurrentFrameRequestScheduler::onAbortRequested(bool keepOldestRender)
     //and each node actually check if the render has been aborted in EffectInstance::Implementation::aborted()
     _imp->viewer->markAllOnGoingRendersAsAborted(keepOldestRender);
     _imp->backupThread.abortThreadedTask();
+    const std::vector<U64> pending = _imp->takeAllTrackedRequests();
+    for (std::vector<U64>::const_iterator it = pending.begin(); it != pending.end(); ++it) {
+        _imp->engine->s_currentFrameRenderFinished(*it, false);
+    }
 }
 
 void
 ViewerCurrentFrameRequestScheduler::onQuitRequested(bool allowRestarts)
 {
     _imp->backupThread.quitThread(allowRestarts);
+    const std::vector<U64> pending = _imp->takeAllTrackedRequests();
+    for (std::vector<U64>::const_iterator it = pending.begin(); it != pending.end(); ++it) {
+        _imp->engine->s_currentFrameRenderFinished(*it, false);
+    }
 }
 
 void
@@ -3810,13 +3910,15 @@ ViewerCurrentFrameRequestScheduler::notifyFrameProduced(const BufferableObjectPt
                                                         const RenderStatsPtr& stats,
                                                         const ViewerCurrentFrameRequestSchedulerStartArgsPtr& request)
 {
-    _imp->notifyFrameProduced(frames, stats,  request->age);
+    _imp->notifyFrameProduced(frames, stats, request->age, true);
 }
 
 void
 ViewerCurrentFrameRequestScheduler::renderCurrentFrame(bool enableRenderStats,
-                                                       bool canAbort)
+                                                       bool canAbort,
+                                                       const std::vector<U64>& completionRequestIDs)
 {
+    _imp->registerTrackedRequests(completionRequestIDs);
     int frame = _imp->viewer->getTimeline()->currentFrame();
     int viewsCount = _imp->viewer->getRenderViewsCount();
     ViewIdx view = viewsCount > 0 ? _imp->viewer->getViewerCurrentView() : ViewIdx(0);
@@ -3827,6 +3929,7 @@ ViewerCurrentFrameRequestScheduler::renderCurrentFrame(bool enableRenderStats,
 
     // Do not render viewer that are not made visible by the user
     if ( !_imp->viewer->isViewerUIVisible() ) {
+        finishTrackedRequests(completionRequestIDs, false);
         return;
     }
 
@@ -3878,6 +3981,7 @@ ViewerCurrentFrameRequestScheduler::renderCurrentFrame(bool enableRenderStats,
 
         if (status[0] == ViewerInstance::eViewerRenderRetCodeFail && status[1] == ViewerInstance::eViewerRenderRetCodeFail) {
             _imp->viewer->disconnectViewer();
+            finishTrackedRequests(completionRequestIDs, false);
             return;
         }
         if (clearTexture[0]) {
@@ -3889,6 +3993,7 @@ ViewerCurrentFrameRequestScheduler::renderCurrentFrame(bool enableRenderStats,
 
         if ( (status[0] == ViewerInstance::eViewerRenderRetCodeRedraw) && (status[1] == ViewerInstance::eViewerRenderRetCodeRedraw) ) {
             _imp->viewer->redrawViewer();
+            finishTrackedRequests(completionRequestIDs, false);
 
             return;
         }
@@ -3922,6 +4027,7 @@ ViewerCurrentFrameRequestScheduler::renderCurrentFrame(bool enableRenderStats,
              ( !args[0] && ( status[0] == ViewerInstance::eViewerRenderRetCodeRender) && args[1] && ( status[1] == ViewerInstance::eViewerRenderRetCodeFail) ) ||
              ( !args[1] && ( status[1] == ViewerInstance::eViewerRenderRetCodeRender) && args[0] && ( status[0] == ViewerInstance::eViewerRenderRetCodeFail) ) ) {
             _imp->viewer->redrawViewer();
+            finishTrackedRequests(completionRequestIDs, true);
 
             return;
         }
@@ -3955,10 +4061,12 @@ ViewerCurrentFrameRequestScheduler::renderCurrentFrame(bool enableRenderStats,
     if (appPTR->getCurrentSettings()->getNumberOfThreads() == -1) {
         RenderCurrentFrameFunctorRunnable task(functorArgs);
         task.run();
+        finishTrackedRequests(completionRequestIDs, functorArgs->renderSucceeded);
     } else {
         // Identify this render request with an age
         ViewerCurrentFrameRequestSchedulerStartArgsPtr request = std::make_shared<ViewerCurrentFrameRequestSchedulerStartArgs>();
         request->age = _imp->ageCounter;
+        request->completionRequestIDs = completionRequestIDs;
 
         // If we reached the max amount of age, reset to 0... should never happen anyway
         if ( _imp->ageCounter >= std::numeric_limits<U64>::max() ) {
@@ -3967,7 +4075,11 @@ ViewerCurrentFrameRequestScheduler::renderCurrentFrame(bool enableRenderStats,
             ++_imp->ageCounter;
         }
 
-        startTask(request);
+        if ( !startTask(request) ) {
+            finishTrackedRequests(completionRequestIDs, false);
+
+            return;
+        }
         functorArgs->request = request;
 
         /*
@@ -3980,7 +4092,9 @@ ViewerCurrentFrameRequestScheduler::renderCurrentFrame(bool enableRenderStats,
             maxThreads = 1;
         }
         if ( (maxThreads == 1) || (_imp->threadPool->activeThreadCount() >= maxThreads - 1) ) {
-            _imp->backupThread.startTask(functorArgs);
+            if ( !_imp->backupThread.startTask(functorArgs) ) {
+                _imp->notifyFrameProduced(BufferableObjectPtrList(), stats, request->age, false);
+            }
         } else {
             RenderCurrentFrameFunctorRunnable* task = new RenderCurrentFrameFunctorRunnable(functorArgs);
             _imp->appendRunnableTask(task);

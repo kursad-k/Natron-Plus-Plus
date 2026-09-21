@@ -1093,6 +1093,8 @@ ViewerTab::ViewerTab(const std::list<NodeGuiPtr> & existingNodesContext,
     QObject::connect( _imp->viewerNode, SIGNAL(viewerDisconnected()), this, SLOT(disconnectViewer()) );
     QObject::connect( _imp->fpsBox, SIGNAL(valueChanged(double)), this, SLOT(onSpinboxFpsChanged(double)) );
     QObject::connect( engine.get(), SIGNAL(renderFinished(int)), this, SLOT(onEngineStopped()) );
+    QObject::connect( engine.get(), SIGNAL(currentFrameRenderFinished(quint64,bool)),
+                      this, SLOT(onCurrentFrameRenderFinished(quint64,bool)) );
     QObject::connect( engine.get(), SIGNAL(renderStarted(bool)), this, SLOT(onEngineStarted(bool)) );
     QObject::connect( gui, SIGNAL(viewerProcessingProgressStarted()), this, SLOT(onProcessingProgressStarted()), Qt::QueuedConnection );
     QObject::connect( gui, SIGNAL(viewerProcessingProgressChanged(double)), this, SLOT(onProcessingProgressChanged(double)), Qt::QueuedConnection );

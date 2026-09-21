@@ -344,6 +344,8 @@ public Q_SLOTS:
 
     void copyCurrentImageToClipboard();
 
+    void onCurrentFrameRenderFinished(quint64 requestID, bool success);
+
     void onViewsComboboxChanged(int index);
 
     void onEnableViewerRoIButtonToggle(bool);

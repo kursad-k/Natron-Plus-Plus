@@ -73,10 +73,12 @@ public:
 
 
     U64 age;
+    std::vector<U64> completionRequestIDs;
 
     ViewerCurrentFrameRequestSchedulerStartArgs()
         : GenericThreadStartArgs()
         , age(0)
+        , completionRequestIDs()
     {
     }
 
@@ -556,15 +558,19 @@ GCC_DIAG_SUGGEST_OVERRIDE_ON
 
 public:
 
-    ViewerCurrentFrameRequestScheduler(ViewerInstance* viewer);
+    ViewerCurrentFrameRequestScheduler(ViewerInstance* viewer, RenderEngine* engine);
 
     virtual ~ViewerCurrentFrameRequestScheduler();
 
-    void renderCurrentFrame(bool enableRenderStats, bool canAbort);
+    void renderCurrentFrame(bool enableRenderStats,
+                            bool canAbort,
+                            const std::vector<U64>& completionRequestIDs);
 
     void notifyFrameProduced(const BufferableObjectPtrList& frames, const RenderStatsPtr& stats, const ViewerCurrentFrameRequestSchedulerStartArgsPtr& request);
 
 private:
+
+    void finishTrackedRequests(const std::vector<U64>& requestIDs, bool success);
 
     virtual void onWaitForAbortCompleted() OVERRIDE FINAL;
     virtual void onWaitForThreadToQuit() OVERRIDE FINAL;
@@ -666,6 +672,13 @@ public:
      * in a separate thread
      **/
     void renderCurrentFrame(bool enableRenderStats, bool canAbort);
+
+    /**
+     * @brief Queue a current-frame render and report its terminal state through
+     * currentFrameRenderFinished(). The returned ID uniquely identifies this
+     * request, including when equivalent queued refreshes are coalesced.
+     **/
+    U64 renderCurrentFrameWithCompletion(bool enableRenderStats, bool canAbort);
 
     /**
      * @brief Whether the playback can be automatically restarted by a single render request
@@ -822,6 +835,12 @@ Q_SIGNALS:
 
     void currentFrameRenderRequestPosted();
 
+    /**
+     * @brief Emitted after a tracked current-frame request has either updated
+     * the viewer on the main thread or reached a terminal failure/abort path.
+     **/
+    void currentFrameRenderFinished(quint64 requestID, bool success);
+
 protected:
 
 
@@ -832,7 +851,9 @@ protected:
 
 private:
 
-    void renderCurrentFrameInternal(bool enableRenderStats, bool canAbort);
+    void renderCurrentFrameInternal(bool enableRenderStats,
+                                    bool canAbort,
+                                    const std::vector<U64>& completionRequestIDs);
 
 
     /**
@@ -848,10 +869,16 @@ private:
 
     void s_renderFinished(int retCode) { Q_EMIT renderFinished(retCode); }
 
+    void s_currentFrameRenderFinished(U64 requestID, bool success)
+    {
+        Q_EMIT currentFrameRenderFinished(static_cast<quint64>(requestID), success);
+    }
+
     void s_refreshAllKnobs() { Q_EMIT refreshAllKnobs(); }
 
     friend class ViewerInstance;
     friend class OutputEffectInstance;
+    friend class ViewerCurrentFrameRequestScheduler;
     void notifyFrameProduced(const BufferableObjectPtrList& frames, const RenderStatsPtr& stats, const ViewerCurrentFrameRequestSchedulerStartArgsPtr& request);
 
 

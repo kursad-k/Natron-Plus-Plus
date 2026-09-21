@@ -96,6 +96,7 @@ struct ViewerTabPrivate
     Button* pauseButton;
     bool copyImagePending;
     bool restoreFullFrameAfterCopy;
+    quint64 copyImageRequestID;
     QIcon iconRefreshOff, iconRefreshOn;
     ///Last icon applied to refreshButton: -1 none yet, 0 = iconRefreshOff, 1 = iconRefreshOn.
     ///Guards against re-applying the same icon, which repaints the button (and, because the

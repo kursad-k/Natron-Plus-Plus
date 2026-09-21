@@ -358,10 +358,6 @@ ViewerTab::onEngineStopped()
         }
     }
 
-    if (_imp->copyImagePending &&
-        !_imp->viewerNode->getRenderEngine()->hasThreadsWorking()) {
-        copyCurrentImageToClipboard();
-    }
 }
 
 void
@@ -441,57 +437,73 @@ ViewerTab::refresh()
 void
 ViewerTab::copyCurrentImageToClipboard()
 {
+    if (_imp->copyImagePending) {
+        return;
+    }
+
     // A cached mipmap-zero image may cover only the viewport ROI. Always
     // complete an explicit full-frame render before exporting so the
     // clipboard receives the complete requested frame.
-    if (!_imp->copyImagePending) {
-        _imp->copyImagePending = true;
-        _imp->restoreFullFrameAfterCopy = !isFullFrameProcessingEnabled();
-        _imp->copyImageButton->setEnabled(false);
-        if (_imp->restoreFullFrameAfterCopy) {
-            _imp->fullFrameProcessingButton->setChecked(true);
-            onFullFrameButtonToggle(true);
-        } else {
-            refresh(false);
-        }
+    _imp->copyImagePending = true;
+    _imp->restoreFullFrameAfterCopy = !isFullFrameProcessingEnabled();
+    _imp->copyImageRequestID = 0;
+    _imp->copyImageButton->setEnabled(false);
+    if (_imp->restoreFullFrameAfterCopy) {
+        _imp->fullFrameProcessingButton->setChecked(true);
+        onFullFrameButtonToggle(true);
+    } else {
+        refresh(false);
+    }
 
+    RenderEnginePtr engine = _imp->viewerNode->getRenderEngine();
+    Gui* gui = getGui();
+    GuiAppInstancePtr app = gui ? gui->getApp() : GuiAppInstancePtr();
+    if (!engine || !app) {
+        onCurrentFrameRenderFinished(0, false);
+
+        return;
+    }
+
+    _imp->copyImageRequestID = static_cast<quint64>(
+        engine->renderCurrentFrameWithCompletion(app->isRenderStatsActionChecked(), true) );
+}
+
+void
+ViewerTab::onCurrentFrameRenderFinished(quint64 requestID,
+                                        bool success)
+{
+    if (!_imp->copyImagePending || requestID != _imp->copyImageRequestID) {
         return;
     }
 
     bool needsFullResolution = false;
-    const QImage image = _imp->viewer->getLastRenderedImageForClipboard(0, &needsFullResolution);
+    QImage image;
+    if (success) {
+        image = _imp->viewer->getLastRenderedImageForClipboard(0, &needsFullResolution);
+    }
+
+    const bool restoreFullFrame = _imp->restoreFullFrameAfterCopy;
+    _imp->copyImagePending = false;
+    _imp->restoreFullFrameAfterCopy = false;
+    _imp->copyImageRequestID = 0;
+    _imp->copyImageButton->setEnabled(true);
+    if (restoreFullFrame) {
+        _imp->fullFrameProcessingButton->setChecked(false);
+        onFullFrameButtonToggle(false);
+    }
+
     if ( !image.isNull() ) {
         QApplication::clipboard()->setImage(image);
-
-        const bool restoreFullFrame = _imp->copyImagePending && _imp->restoreFullFrameAfterCopy;
-        _imp->copyImagePending = false;
-        _imp->restoreFullFrameAfterCopy = false;
-        _imp->copyImageButton->setEnabled(true);
-        if (restoreFullFrame) {
-            _imp->fullFrameProcessingButton->setChecked(false);
-            onFullFrameButtonToggle(false);
-        }
 
         return;
     }
 
-    if (_imp->copyImagePending) {
-        const bool restoreFullFrame = _imp->restoreFullFrameAfterCopy;
-        _imp->copyImagePending = false;
-        _imp->restoreFullFrameAfterCopy = false;
-        _imp->copyImageButton->setEnabled(true);
-        if (restoreFullFrame) {
-            _imp->fullFrameProcessingButton->setChecked(false);
-            onFullFrameButtonToggle(false);
-        }
+    if ( getGui() ) {
         Dialogs::errorDialog(
             tr("Copy Viewer Image").toStdString(),
             tr("Natron could not produce a full-resolution clipboard image. "
                "Disable Draft/Auto Proxy mode and try again.").toStdString() );
-
-        return;
     }
-
 }
 
 void

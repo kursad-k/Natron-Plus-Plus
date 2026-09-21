@@ -79,6 +79,7 @@ ViewerTabPrivate::ViewerTabPrivate(ViewerTab* publicInterface,
     , pauseButton(NULL)
     , copyImagePending(false)
     , restoreFullFrameAfterCopy(false)
+    , copyImageRequestID(0)
     , iconRefreshOff()
     , iconRefreshOn()
     , refreshButtonIconState(-1)
