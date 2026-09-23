@@ -288,6 +288,12 @@ NatronOverlayInteractSupport::n_getPixelScale(double & xScale,
     }
 }
 
+double
+NatronOverlayInteractSupport::n_getGizmoScale() const
+{
+    return _viewport ? _viewport->getGizmoScale() : 1.;
+}
+
 #ifdef OFX_EXTENSIONS_NATRON
 // hooks to live kOfxInteractPropScreenPixelRatio in the property set
 double

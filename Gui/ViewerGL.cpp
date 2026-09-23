@@ -35,6 +35,7 @@
 #include "Global/GLIncludes.h" //!<must be included before QGlWidget because of gl.h and glew.h
 
 #include <QMenu>
+#include <QActionGroup>
 #include <QToolButton>
 #include <QApplication> // qApp
 #include <QScreen>
@@ -1983,6 +1984,14 @@ ViewerGL::mousePressEvent(QMouseEvent* e)
 
     if ( !overlaysCaught &&
          buttonDownIsRight(e) ) {
+        const int currentGizmoPercent = qRound(appPTR->getCurrentSettings()->getViewerGizmoScale() * 100.);
+        Q_FOREACH(QAction* topLevelAction, _imp->menu->actions()) {
+            if ( topLevelAction->menu() && topLevelAction->menu()->title() == tr("Gizmo Size") ) {
+                Q_FOREACH(QAction* gizmoAction, topLevelAction->menu()->actions()) {
+                    gizmoAction->setChecked(gizmoAction->data().toInt() == currentGizmoPercent);
+                }
+            }
+        }
         _imp->menu->exec( mapToGlobal( e->pos() ) );
         overlaysCaught = true;
     }
@@ -3219,7 +3228,31 @@ ViewerGL::populateMenu()
     showHideMenu->addAction(hideAll);
 
     _imp->menu->addAction(displayOverlaysAction);
+
+    Menu* gizmoSizeMenu = new Menu(tr("Gizmo Size"), _imp->menu);
+    QActionGroup* gizmoSizeGroup = new QActionGroup(gizmoSizeMenu);
+    const int percents[] = {50, 75, 100, 150, 200, 300};
+    const int currentPercent = qRound(appPTR->getCurrentSettings()->getViewerGizmoScale() * 100.);
+    for (int i = 0; i < 6; ++i) {
+        const QString label = percents[i] == 100 ? tr("100% (Default)") : QString::number(percents[i]) + QLatin1Char('%');
+        QAction* action = gizmoSizeMenu->addAction(label);
+        action->setCheckable(true);
+        action->setChecked(percents[i] == currentPercent);
+        action->setData(percents[i]);
+        gizmoSizeGroup->addAction(action);
+        QObject::connect(action, SIGNAL(triggered()), this, SLOT(setGizmoSizeFromAction()));
+    }
+    _imp->menu->addAction(gizmoSizeMenu->menuAction());
 } // ViewerGL::populateMenu
+
+void
+ViewerGL::setGizmoSizeFromAction()
+{
+    QAction* action = qobject_cast<QAction*>( sender() );
+    if (action) {
+        appPTR->getCurrentSettings()->setViewerGizmoScale(action->data().toInt() / 100.);
+    }
+}
 
 bool
 ViewerGL::renderText(double x,
@@ -3595,6 +3628,12 @@ ViewerGL::getPixelScale(double & xScale,
     QMutexLocker l(&_imp->zoomCtxMutex);
     xScale = _imp->zoomCtx.screenPixelWidth();
     yScale = _imp->zoomCtx.screenPixelHeight();
+}
+
+double
+ViewerGL::getGizmoScale() const
+{
+    return appPTR->getCurrentSettings()->getViewerGizmoScale();
 }
 
 #ifdef OFX_EXTENSIONS_NATRON

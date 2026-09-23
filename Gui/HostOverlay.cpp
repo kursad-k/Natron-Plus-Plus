@@ -79,6 +79,21 @@ NATRON_NAMESPACE_ENTER
 // OpenFX plugins are not affected, because instanceChanged does not pass the dimension information.
 namespace {
 
+const double kTransformGrabTolerance = 3.;
+const double kTransformSquareGrabTolerance = 4.;
+const double kTransformControlGap = 12.;
+const double kTransformControlLength = 24.;
+
+OfxPointD transformDisplayScale(const OfxPointD& pixelScale)
+{
+    double scale = appPTR->getCurrentSettings()->getViewerGizmoScale();
+    if (!std::isfinite(scale) || scale <= 0.) {
+        scale = 1.;
+    }
+    OfxPointD result = {pixelScale.x * scale, pixelScale.y * scale};
+    return result;
+}
+
 void nonBlockingSetValues(Natron::KnobDoublePtr& knob, const double x, const double y, const ValueChangedReasonEnum reason) {
     knob->setValue(x, ViewSpec::all(), 0, reason, nullptr);
     knob->setValue(y, ViewSpec::all(), 1, reason, nullptr);
@@ -475,11 +490,11 @@ public:
 
     static double circleRadiusBase() { return 30.; }
 
-    static double circleRadiusMin() { return 15.; }
+    static double circleRadiusMin() { return 19.; } // Separate expanded square grab zones.
 
     static double circleRadiusMax() { return 300.; }
 
-    static double pointSize() { return 7.; }
+    static double pointSize() { return 9.; }
 
     static double ellipseNPoints() { return 50.; }
 
@@ -1192,39 +1207,40 @@ drawSkewBar(const OfxRGBColourD& color,
 
     // we are not axis-aligned: use the mean pixel scale
     double meanPixelScale = (pixelScale.x + pixelScale.y) / 2.;
-    double barHalfSize = targetRadiusY + 20. * meanPixelScale;
+    const double barStart = std::fabs(targetRadiusY) + kTransformControlGap * meanPixelScale;
+    const double barEnd = barStart + kTransformControlLength * meanPixelScale;
 
     glPushMatrix();
     glTranslatef( (float)center.x, (float)center.y, 0.f );
     glRotated(angle, 0, 0, 1);
 
     glBegin(GL_LINES);
-    glVertex2d(0., -barHalfSize);
-    glVertex2d(0., +barHalfSize);
+    glVertex2d(0., barStart);
+    glVertex2d(0., barEnd);
 
     if (hovered) {
-        double arrowYPosition = targetRadiusY + 10. * meanPixelScale;
-        double arrowXHalfSize = 10 * meanPixelScale;
+        double arrowYPosition = (barStart + barEnd) / 2.;
+        double arrowXHalfSize = 7 * meanPixelScale;
         double arrowHeadOffsetX = 3 * meanPixelScale;
         double arrowHeadOffsetY = 3 * meanPixelScale;
 
         ///draw the central bar
-        glVertex2d(-arrowXHalfSize, -arrowYPosition);
-        glVertex2d(+arrowXHalfSize, -arrowYPosition);
+        glVertex2d(-arrowXHalfSize, arrowYPosition);
+        glVertex2d(+arrowXHalfSize, arrowYPosition);
 
         ///left triangle
-        glVertex2d(-arrowXHalfSize, -arrowYPosition);
-        glVertex2d(-arrowXHalfSize + arrowHeadOffsetX, -arrowYPosition + arrowHeadOffsetY);
+        glVertex2d(-arrowXHalfSize, arrowYPosition);
+        glVertex2d(-arrowXHalfSize + arrowHeadOffsetX, arrowYPosition + arrowHeadOffsetY);
 
-        glVertex2d(-arrowXHalfSize, -arrowYPosition);
-        glVertex2d(-arrowXHalfSize + arrowHeadOffsetX, -arrowYPosition - arrowHeadOffsetY);
+        glVertex2d(-arrowXHalfSize, arrowYPosition);
+        glVertex2d(-arrowXHalfSize + arrowHeadOffsetX, arrowYPosition - arrowHeadOffsetY);
 
         ///right triangle
-        glVertex2d(+arrowXHalfSize, -arrowYPosition);
-        glVertex2d(+arrowXHalfSize - arrowHeadOffsetX, -arrowYPosition + arrowHeadOffsetY);
+        glVertex2d(+arrowXHalfSize, arrowYPosition);
+        glVertex2d(+arrowXHalfSize - arrowHeadOffsetX, arrowYPosition + arrowHeadOffsetY);
 
-        glVertex2d(+arrowXHalfSize, -arrowYPosition);
-        glVertex2d(+arrowXHalfSize - arrowHeadOffsetX, -arrowYPosition - arrowHeadOffsetY);
+        glVertex2d(+arrowXHalfSize, arrowYPosition);
+        glVertex2d(+arrowXHalfSize - arrowHeadOffsetX, arrowYPosition - arrowHeadOffsetY);
     }
     glEnd();
     glPopMatrix();
@@ -1247,52 +1263,22 @@ drawRotationBar(const OfxRGBColourD& color,
         glColor3f(color.r * l, color.g * l, color.b * l);
     }
 
-    double barExtra = 30. * meanPixelScale;
+    const double barStart = std::fabs(targetRadiusX) + kTransformControlGap * meanPixelScale;
+    const double barEnd = barStart + kTransformControlLength * meanPixelScale;
     glBegin(GL_LINES);
-    glVertex2d(0., 0.);
-    glVertex2d(0. + targetRadiusX + barExtra, 0.);
+    glVertex2d(barStart, 0.);
+    glVertex2d(barEnd, 0.);
     glEnd();
 
-    if (hovered) {
-        double arrowCenterX = targetRadiusX + barExtra / 2.;
-
-        ///draw an arrow slightly bended. This is an arc of circle of radius 5 in X, and 10 in Y.
-        OfxPointD arrowRadius;
-        arrowRadius.x = 5. * meanPixelScale;
-        arrowRadius.y = 10. * meanPixelScale;
-
-        glPushMatrix();
-        //  center the oval at x_center, y_center
-        glTranslatef( (float)arrowCenterX, 0.f, 0 );
-        //  draw the oval using line segments
-        glBegin(GL_LINE_STRIP);
-        glVertex2d(0, arrowRadius.y);
-        glVertex2d(arrowRadius.x, 0.);
-        glVertex2d(0, -arrowRadius.y);
-        glEnd();
-
-
-        glBegin(GL_LINES);
-        ///draw the top head
-        glVertex2d(0., arrowRadius.y);
-        glVertex2d(0., arrowRadius.y - 5. * meanPixelScale);
-
-        glVertex2d(0., arrowRadius.y);
-        glVertex2d(4. * meanPixelScale, arrowRadius.y - 3. * meanPixelScale); // 5^2 = 3^2+4^2
-
-        ///draw the bottom head
-        glVertex2d(0., -arrowRadius.y);
-        glVertex2d(0., -arrowRadius.y + 5. * meanPixelScale);
-
-        glVertex2d(0., -arrowRadius.y);
-        glVertex2d(4. * meanPixelScale, -arrowRadius.y + 3. * meanPixelScale); // 5^2 = 3^2+4^2
-
-        glEnd();
-
-        glPopMatrix();
-    }
+    const double markerSize = kTransformGrabTolerance * meanPixelScale;
+    glBegin(GL_LINE_LOOP);
+    glVertex2d(barEnd - markerSize, 0.);
+    glVertex2d(barEnd, markerSize);
+    glVertex2d(barEnd + markerSize, 0.);
+    glVertex2d(barEnd, -markerSize);
+    glEnd();
     if (inverted) {
-        double arrowXPosition = targetRadiusX + barExtra * 1.5;
+        double arrowXPosition = barEnd + 12. * meanPixelScale;
         double arrowXHalfSize = 10 * meanPixelScale;
         double arrowHeadOffsetX = 3 * meanPixelScale;
         double arrowHeadOffsetY = 3 * meanPixelScale;
@@ -1365,6 +1351,7 @@ TransformInteract::draw(double time,
         return;
     }
 
+    const OfxPointD displayScale = transformDisplayScale(pscale);
     OfxPointD center;
     OfxPointD translate;
     OfxPointD scaleParam;
@@ -1404,7 +1391,7 @@ TransformInteract::draw(double time,
     ofxsTransformGetScale(scaleParam, scaleUniform, &scale);
 
     OfxPointD targetRadius;
-    getTargetRadius(scale, pscale, &targetRadius);
+    getTargetRadius(scale, displayScale, &targetRadius);
 
     OfxPointD left, right, bottom, top;
     getTargetPoints(targetCenter, targetRadius, &left, &bottom, &top, &right);
@@ -1443,43 +1430,21 @@ TransformInteract::draw(double time,
         glTranslated(targetCenter.x, targetCenter.y, 0.);
 
         glRotated(rotate, 0, 0., 1.);
-        drawRotationBar(color, pscale, targetRadius.x, _mouseState == TransformInteract::eDraggingRotationBar || _drawState == TransformInteract::eRotationBarHovered, inverted, l);
+        drawRotationBar(color, displayScale, targetRadius.x, _mouseState == TransformInteract::eDraggingRotationBar || _drawState == TransformInteract::eRotationBarHovered, inverted, l);
         glMultMatrixd(skewMatrix);
         glTranslated(-targetCenter.x, -targetCenter.y, 0.);
 
         drawEllipse(color, targetCenter, targetRadius, _mouseState == TransformInteract::eDraggingCircle || _drawState == TransformInteract::eCircleHovered, l);
 
-        // add 180 to the angle to draw the arrows on the other side. unfortunately, this requires knowing
-        // the mouse position in the ellipse frame
-        double flip = 0.;
-        if ( (_drawState == TransformInteract::eSkewXBarHoverered) || (_drawState == TransformInteract::eSkewYBarHoverered) ) {
-            double rot = Transform::toRadians(rotate);
-            Transform::Matrix3x3 transformscale;
-            transformscale = Transform::matInverseTransformCanonical(0., 0., scale.x, scale.y, skewX, skewY, (bool)skewOrder, rot, targetCenter.x, targetCenter.y);
-
-            Transform::Point3D previousPos;
-            previousPos.x = lastPenPos.x();
-            previousPos.y = lastPenPos.y();
-            previousPos.z = 1.;
-            previousPos = Transform::matApply(transformscale, previousPos);
-            if (previousPos.z != 0) {
-                previousPos.x /= previousPos.z;
-                previousPos.y /= previousPos.z;
-            }
-            if ( ( (_drawState == TransformInteract::eSkewXBarHoverered) && (previousPos.y > targetCenter.y) ) ||
-                 ( ( _drawState == TransformInteract::eSkewYBarHoverered) && ( previousPos.x > targetCenter.x) ) ) {
-                flip = 180.;
-            }
-        }
-        drawSkewBar(color, targetCenter, pscale, targetRadius.y, _mouseState == TransformInteract::eDraggingSkewXBar || _drawState == TransformInteract::eSkewXBarHoverered, flip, l);
-        drawSkewBar(color, targetCenter, pscale, targetRadius.x, _mouseState == TransformInteract::eDraggingSkewYBar || _drawState == TransformInteract::eSkewYBarHoverered, flip - 90., l);
+        drawSkewBar(color, targetCenter, displayScale, targetRadius.y, _mouseState == TransformInteract::eDraggingSkewXBar || _drawState == TransformInteract::eSkewXBarHoverered, 0., l);
+        drawSkewBar(color, targetCenter, displayScale, targetRadius.x, _mouseState == TransformInteract::eDraggingSkewYBar || _drawState == TransformInteract::eSkewYBarHoverered, 90., l);
 
 
-        drawSquare(color, targetCenter, pscale, _mouseState == TransformInteract::eDraggingTranslation || _mouseState == TransformInteract::eDraggingCenter || _drawState == TransformInteract::eCenterPointHovered, _modifierStateCtrl, l);
-        drawSquare(color, left, pscale, _mouseState == TransformInteract::eDraggingLeftPoint || _drawState == TransformInteract::eLeftPointHovered, false, l);
-        drawSquare(color, right, pscale, _mouseState == TransformInteract::eDraggingRightPoint || _drawState == TransformInteract::eRightPointHovered, false, l);
-        drawSquare(color, top, pscale, _mouseState == TransformInteract::eDraggingTopPoint || _drawState == TransformInteract::eTopPointHovered, false, l);
-        drawSquare(color, bottom, pscale, _mouseState == TransformInteract::eDraggingBottomPoint || _drawState == TransformInteract::eBottomPointHovered, false, l);
+        drawSquare(color, targetCenter, displayScale, _mouseState == TransformInteract::eDraggingTranslation || _mouseState == TransformInteract::eDraggingCenter || _drawState == TransformInteract::eCenterPointHovered, _modifierStateCtrl, l);
+        drawSquare(color, left, displayScale, _mouseState == TransformInteract::eDraggingLeftPoint || _drawState == TransformInteract::eLeftPointHovered, false, l);
+        drawSquare(color, right, displayScale, _mouseState == TransformInteract::eDraggingRightPoint || _drawState == TransformInteract::eRightPointHovered, false, l);
+        drawSquare(color, top, displayScale, _mouseState == TransformInteract::eDraggingTopPoint || _drawState == TransformInteract::eTopPointHovered, false, l);
+        drawSquare(color, bottom, displayScale, _mouseState == TransformInteract::eDraggingBottomPoint || _drawState == TransformInteract::eBottomPointHovered, false, l);
 
         glPopMatrix();
     }
@@ -1748,15 +1713,28 @@ static bool
 isOnEllipseBorder(const Transform::Point3D& pos,
                   const OfxPointD& targetRadius,
                   const OfxPointD& targetCenter,
-                  double epsilon = 0.1)
+                  double tolerance)
 {
-    double v = ( (pos.x - targetCenter.x) * (pos.x - targetCenter.x) / (targetRadius.x * targetRadius.x) +
-                 (pos.y - targetCenter.y) * (pos.y - targetCenter.y) / (targetRadius.y * targetRadius.y) );
-
-    if ( ( v <= (1. + epsilon) ) && ( v >= (1. - epsilon) ) ) {
-        return true;
+    const int segments = 40;
+    const double toleranceSq = tolerance * tolerance;
+    for (int i = 0; i < segments; ++i) {
+        const double a0 = i * 2. * M_PI / segments;
+        const double a1 = (i + 1) * 2. * M_PI / segments;
+        const double x0 = targetCenter.x + targetRadius.x * std::cos(a0);
+        const double y0 = targetCenter.y + targetRadius.y * std::sin(a0);
+        const double x1 = targetCenter.x + targetRadius.x * std::cos(a1);
+        const double y1 = targetCenter.y + targetRadius.y * std::sin(a1);
+        const double dx = x1 - x0;
+        const double dy = y1 - y0;
+        const double lengthSq = dx * dx + dy * dy;
+        const double projection = lengthSq > 0. ? ((pos.x - x0) * dx + (pos.y - y0) * dy) / lengthSq : 0.;
+        const double t = std::max(0., std::min(1., projection));
+        const double distanceX = pos.x - (x0 + t * dx);
+        const double distanceY = pos.y - (y0 + t * dy);
+        if (distanceX * distanceX + distanceY * distanceY <= toleranceSq) {
+            return true;
+        }
     }
-
     return false;
 }
 
@@ -1769,10 +1747,11 @@ isOnSkewXBar(const Transform::Point3D& pos,
 {
     // we are not axis-aligned
     double meanPixelScale = (pixelScale.x + pixelScale.y) / 2.;
-    double barHalfSize = targetRadiusY + (20. * meanPixelScale);
+    const double barStart = std::fabs(targetRadiusY) + kTransformControlGap * meanPixelScale;
+    const double barEnd = barStart + kTransformControlLength * meanPixelScale;
 
     if ( ( pos.x >= (center.x - tolerance) ) && ( pos.x <= (center.x + tolerance) ) &&
-         ( pos.y >= (center.y - barHalfSize - tolerance) ) && ( pos.y <= (center.y + barHalfSize + tolerance) ) ) {
+         ( pos.y >= (center.y + barStart - tolerance) ) && ( pos.y <= (center.y + barEnd + tolerance) ) ) {
         return true;
     }
 
@@ -1788,10 +1767,11 @@ isOnSkewYBar(const Transform::Point3D& pos,
 {
     // we are not axis-aligned
     double meanPixelScale = (pixelScale.x + pixelScale.y) / 2.;
-    double barHalfSize = targetRadiusX + (20. * meanPixelScale);
+    const double barStart = std::fabs(targetRadiusX) + kTransformControlGap * meanPixelScale;
+    const double barEnd = barStart + kTransformControlLength * meanPixelScale;
 
     if ( ( pos.y >= (center.y - tolerance) ) && ( pos.y <= (center.y + tolerance) ) &&
-         ( pos.x >= (center.x - barHalfSize - tolerance) ) && ( pos.x <= (center.x + barHalfSize + tolerance) ) ) {
+         ( pos.x >= (center.x - barEnd - tolerance) ) && ( pos.x <= (center.x - barStart + tolerance) ) ) {
         return true;
     }
 
@@ -1807,9 +1787,10 @@ isOnRotationBar(const Transform::Point3D& pos,
 {
     // we are not axis-aligned
     double meanPixelScale = (pixelScale.x + pixelScale.y) / 2.;
-    double barExtra = 30. * meanPixelScale;
+    const double barStart = std::fabs(targetRadiusX) + kTransformControlGap * meanPixelScale;
+    const double barEnd = barStart + kTransformControlLength * meanPixelScale;
 
-    if ( ( pos.x >= (center.x - tolerance) ) && ( pos.x <= (center.x + targetRadiusX + barExtra + tolerance) ) &&
+    if ( ( pos.x >= (center.x + barStart - tolerance) ) && ( pos.x <= (center.x + barEnd + tolerance) ) &&
          ( pos.y >= (center.y  - tolerance) ) && ( pos.y <= (center.y + tolerance) ) ) {
         return true;
     }
@@ -1833,6 +1814,47 @@ rectFromCenterPoint(const OfxPointD& center,
     return ret;
 }
 
+enum TransformPickTarget
+{
+    ePickNone,
+    ePickCenter,
+    ePickLeft,
+    ePickRight,
+    ePickTop,
+    ePickBottom,
+    ePickRotate,
+    ePickRing,
+    ePickSkewX,
+    ePickSkewY
+};
+
+static TransformPickTarget
+pickTransformTarget(const Transform::Point3D& transformedPos,
+                    const Transform::Point3D& rotationPos,
+                    const OfxRectD& centerPoint,
+                    const OfxRectD& leftPoint,
+                    const OfxRectD& rightPoint,
+                    const OfxRectD& topPoint,
+                    const OfxRectD& bottomPoint,
+                    const OfxPointD& targetRadius,
+                    const OfxPointD& targetCenter,
+                    const OfxPointD& pixelScale)
+{
+    const double toleranceX = kTransformSquareGrabTolerance * pixelScale.x;
+    const double toleranceY = kTransformSquareGrabTolerance * pixelScale.y;
+    const double tolerance = kTransformGrabTolerance * (pixelScale.x + pixelScale.y) / 2.;
+    if ( squareContains(transformedPos, centerPoint, toleranceX, toleranceY) ) return ePickCenter;
+    if ( squareContains(transformedPos, leftPoint, toleranceX, toleranceY) ) return ePickLeft;
+    if ( squareContains(transformedPos, rightPoint, toleranceX, toleranceY) ) return ePickRight;
+    if ( squareContains(transformedPos, topPoint, toleranceX, toleranceY) ) return ePickTop;
+    if ( squareContains(transformedPos, bottomPoint, toleranceX, toleranceY) ) return ePickBottom;
+    if ( isOnRotationBar(rotationPos, targetRadius.x, targetCenter, pixelScale, tolerance) ) return ePickRotate;
+    if ( isOnEllipseBorder(transformedPos, targetRadius, targetCenter, tolerance) ) return ePickRing;
+    if ( isOnSkewXBar(transformedPos, targetRadius.y, targetCenter, pixelScale, tolerance) ) return ePickSkewX;
+    if ( isOnSkewYBar(transformedPos, targetRadius.x, targetCenter, pixelScale, tolerance) ) return ePickSkewY;
+    return ePickNone;
+}
+
 bool
 TransformInteract::penMotion(double time,
                              const RenderScale& /*renderScale*/,
@@ -1851,6 +1873,7 @@ TransformInteract::penMotion(double time,
         return false;
     }
 
+    const OfxPointD displayScale = transformDisplayScale(pscale);
     OfxPointD center;
     OfxPointD translate;
     OfxPointD scaleParam;
@@ -1896,16 +1919,16 @@ TransformInteract::penMotion(double time,
     ofxsTransformGetScale(scaleParam, scaleUniform, &scale);
 
     OfxPointD targetRadius;
-    getTargetRadius(scale, pscale, &targetRadius);
+    getTargetRadius(scale, displayScale, &targetRadius);
 
     OfxPointD left, right, bottom, top;
     getTargetPoints(targetCenter, targetRadius, &left, &bottom, &top, &right);
 
-    OfxRectD centerPoint = rectFromCenterPoint(targetCenter, pscale);
-    OfxRectD leftPoint = rectFromCenterPoint(left, pscale);
-    OfxRectD rightPoint = rectFromCenterPoint(right, pscale);
-    OfxRectD topPoint = rectFromCenterPoint(top, pscale);
-    OfxRectD bottomPoint = rectFromCenterPoint(bottom, pscale);
+    OfxRectD centerPoint = rectFromCenterPoint(targetCenter, displayScale);
+    OfxRectD leftPoint = rectFromCenterPoint(left, displayScale);
+    OfxRectD rightPoint = rectFromCenterPoint(right, displayScale);
+    OfxRectD topPoint = rectFromCenterPoint(top, displayScale);
+    OfxRectD bottomPoint = rectFromCenterPoint(bottom, displayScale);
 
 
     //double dx = args.penPosition.x - _lastMousePos.x;
@@ -1966,39 +1989,22 @@ TransformInteract::penMotion(double time,
     maxY = scaleKnob->getMaximum(1);
 
     if (_mouseState == TransformInteract::eReleased) {
-        // we are not axis-aligned
-        double meanPixelScale = (pscale.x + pscale.y) / 2.;
-        double hoverTolerance = (TransformInteract::pointSize() / 2.) * meanPixelScale;
-        if ( squareContains(transformedPos, centerPoint) ) {
-            _drawState = TransformInteract::eCenterPointHovered;
-            didSomething = true;
-        } else if ( squareContains(transformedPos, leftPoint) ) {
-            _drawState = TransformInteract::eLeftPointHovered;
-            didSomething = true;
-        } else if ( squareContains(transformedPos, rightPoint) ) {
-            _drawState = TransformInteract::eRightPointHovered;
-            didSomething = true;
-        } else if ( squareContains(transformedPos, topPoint) ) {
-            _drawState = TransformInteract::eTopPointHovered;
-            didSomething = true;
-        } else if ( squareContains(transformedPos, bottomPoint) ) {
-            _drawState = TransformInteract::eBottomPointHovered;
-            didSomething = true;
-        } else if ( isOnEllipseBorder(transformedPos, targetRadius, targetCenter) ) {
-            _drawState = TransformInteract::eCircleHovered;
-            didSomething = true;
-        } else if ( isOnRotationBar(rotationPos, targetRadius.x, targetCenter, pscale, hoverTolerance) ) {
-            _drawState = TransformInteract::eRotationBarHovered;
-            didSomething = true;
-        } else if ( isOnSkewXBar(transformedPos, targetRadius.y, targetCenter, pscale, hoverTolerance) ) {
-            _drawState = TransformInteract::eSkewXBarHoverered;
-            didSomething = true;
-        } else if ( isOnSkewYBar(transformedPos, targetRadius.x, targetCenter, pscale, hoverTolerance) ) {
-            _drawState = TransformInteract::eSkewYBarHoverered;
-            didSomething = true;
-        } else {
-            _drawState = TransformInteract::eInActive;
+        DrawStateEnum newState = TransformInteract::eInActive;
+        switch ( pickTransformTarget(transformedPos, rotationPos, centerPoint, leftPoint, rightPoint,
+                                     topPoint, bottomPoint, targetRadius, targetCenter, displayScale) ) {
+        case ePickCenter: newState = TransformInteract::eCenterPointHovered; break;
+        case ePickLeft: newState = TransformInteract::eLeftPointHovered; break;
+        case ePickRight: newState = TransformInteract::eRightPointHovered; break;
+        case ePickTop: newState = TransformInteract::eTopPointHovered; break;
+        case ePickBottom: newState = TransformInteract::eBottomPointHovered; break;
+        case ePickRotate: newState = TransformInteract::eRotationBarHovered; break;
+        case ePickRing: newState = TransformInteract::eCircleHovered; break;
+        case ePickSkewX: newState = TransformInteract::eSkewXBarHoverered; break;
+        case ePickSkewY: newState = TransformInteract::eSkewYBarHoverered; break;
+        default: break;
         }
+        didSomething = _drawState != newState || newState != TransformInteract::eInActive;
+        _drawState = newState;
     } else if (_mouseState == TransformInteract::eDraggingCircle) {
         // we need to compute the backtransformed points with the scale
 
@@ -2558,6 +2564,7 @@ TransformInteract::penDown(double time,
         return false;
     }
 
+    const OfxPointD displayScale = transformDisplayScale(pscale);
     OfxPointD center;
     OfxPointD translate;
     OfxPointD scaleParam;
@@ -2598,16 +2605,16 @@ TransformInteract::penDown(double time,
     ofxsTransformGetScale(scaleParam, scaleUniform, &scale);
 
     OfxPointD targetRadius;
-    getTargetRadius(scale, pscale, &targetRadius);
+    getTargetRadius(scale, displayScale, &targetRadius);
 
     OfxPointD left, right, bottom, top;
     getTargetPoints(targetCenter, targetRadius, &left, &bottom, &top, &right);
 
-    OfxRectD centerPoint = rectFromCenterPoint(targetCenter, pscale);
-    OfxRectD leftPoint = rectFromCenterPoint(left, pscale);
-    OfxRectD rightPoint = rectFromCenterPoint(right, pscale);
-    OfxRectD topPoint = rectFromCenterPoint(top, pscale);
-    OfxRectD bottomPoint = rectFromCenterPoint(bottom, pscale);
+    OfxRectD centerPoint = rectFromCenterPoint(targetCenter, displayScale);
+    OfxRectD leftPoint = rectFromCenterPoint(left, displayScale);
+    OfxRectD rightPoint = rectFromCenterPoint(right, displayScale);
+    OfxRectD topPoint = rectFromCenterPoint(top, displayScale);
+    OfxRectD bottomPoint = rectFromCenterPoint(bottom, displayScale);
     Transform::Point3D transformedPos, rotationPos;
     transformedPos.x = penPosParam.x();
     transformedPos.y = penPosParam.y();
@@ -2633,41 +2640,51 @@ TransformInteract::penDown(double time,
 
     _orientation = TransformInteract::eOrientationAllDirections;
 
-    double pressToleranceX = 5 * pscale.x;
-    double pressToleranceY = 5 * pscale.y;
     bool didSomething = false;
-    if ( squareContains(transformedPos, centerPoint, pressToleranceX, pressToleranceY) ) {
+    switch ( pickTransformTarget(transformedPos, rotationPos, centerPoint, leftPoint, rightPoint,
+                                 topPoint, bottomPoint, targetRadius, targetCenter, displayScale) ) {
+    case ePickCenter:
         _mouseState = _modifierStateCtrl ? TransformInteract::eDraggingCenter : TransformInteract::eDraggingTranslation;
         if (_modifierStateShift > 0) {
             _orientation = TransformInteract::eOrientationNotSet;
         }
         didSomething = true;
-    } else if ( squareContains(transformedPos, leftPoint, pressToleranceX, pressToleranceY) ) {
+        break;
+    case ePickLeft:
         _mouseState = TransformInteract::eDraggingLeftPoint;
         didSomething = true;
-    } else if ( squareContains(transformedPos, rightPoint, pressToleranceX, pressToleranceY) ) {
+        break;
+    case ePickRight:
         _mouseState = TransformInteract::eDraggingRightPoint;
         didSomething = true;
-    } else if ( squareContains(transformedPos, topPoint, pressToleranceX, pressToleranceY) ) {
+        break;
+    case ePickTop:
         _mouseState = TransformInteract::eDraggingTopPoint;
         didSomething = true;
-    } else if ( squareContains(transformedPos, bottomPoint, pressToleranceX, pressToleranceY) ) {
+        break;
+    case ePickBottom:
         _mouseState = TransformInteract::eDraggingBottomPoint;
         didSomething = true;
-    } else if ( isOnEllipseBorder(transformedPos, targetRadius, targetCenter) ) {
-        _mouseState = TransformInteract::eDraggingCircle;
-        didSomething = true;
-    } else if ( isOnRotationBar(rotationPos, targetRadius.x, targetCenter, pscale, pressToleranceY) ) {
+        break;
+    case ePickRotate:
         _mouseState = TransformInteract::eDraggingRotationBar;
         didSomething = true;
-    } else if ( isOnSkewXBar(transformedPos, targetRadius.y, targetCenter, pscale, pressToleranceY) ) {
+        break;
+    case ePickRing:
+        _mouseState = TransformInteract::eDraggingCircle;
+        didSomething = true;
+        break;
+    case ePickSkewX:
         _mouseState = TransformInteract::eDraggingSkewXBar;
         didSomething = true;
-    } else if ( isOnSkewYBar(transformedPos, targetRadius.x, targetCenter, pscale, pressToleranceX) ) {
+        break;
+    case ePickSkewY:
         _mouseState = TransformInteract::eDraggingSkewYBar;
         didSomething = true;
-    } else {
+        break;
+    default:
         _mouseState = TransformInteract::eReleased;
+        break;
     }
 
     _centerDrag = center;

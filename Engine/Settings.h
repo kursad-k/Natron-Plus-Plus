@@ -246,6 +246,10 @@ public:
     ///////////////////////////////////////////////////////
     // "Viewers" pane
     ImageBitDepthEnum getViewersBitDepth() const;
+
+    double getViewerGizmoScale() const;
+
+    void setViewerGizmoScale(double scale);
     int getViewerTilesPowerOf2() const;
     int getCheckerboardTileSize() const;
     void getCheckerboardColor1(double* r, double* g, double* b, double* a) const;
@@ -529,6 +533,7 @@ private:
     // Viewer
     KnobPagePtr _viewersTab;
     KnobChoicePtr _texturesMode;
+    KnobChoicePtr _viewerGizmoScale;
     KnobIntPtr _powerOf2Tiling;
     KnobIntPtr _checkerboardTileSize;
     KnobColorPtr _checkerboardColor1;

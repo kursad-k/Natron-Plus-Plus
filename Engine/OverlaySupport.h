@@ -76,6 +76,9 @@ public:
      **/
     virtual void getPixelScale(double & xScale, double & yScale) const  = 0;
 
+    /** @brief Returns the display-only scale for viewer gizmos. */
+    virtual double getGizmoScale() const { return 1.; }
+
 #ifdef OFX_EXTENSIONS_NATRON
     virtual double getScreenPixelRatio() const = 0;
 #endif

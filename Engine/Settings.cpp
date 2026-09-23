@@ -1078,6 +1078,20 @@ Settings::initializeKnobsViewers()
                                       "Hover each option with the mouse for a detailed description.") );
     _viewersTab->addKnob(_texturesMode);
 
+    _viewerGizmoScale = AppManager::createKnob<KnobChoice>( this, tr("Viewer gizmo size") );
+    _viewerGizmoScale->setName("viewerGizmoScale");
+    std::vector<ChoiceOption> gizmoScales;
+    gizmoScales.push_back(ChoiceOption("50", "50%", ""));
+    gizmoScales.push_back(ChoiceOption("75", "75%", ""));
+    gizmoScales.push_back(ChoiceOption("100", "100%", ""));
+    gizmoScales.push_back(ChoiceOption("150", "150%", ""));
+    gizmoScales.push_back(ChoiceOption("200", "200%", ""));
+    gizmoScales.push_back(ChoiceOption("300", "300%", ""));
+    _viewerGizmoScale->populateChoices(gizmoScales);
+    _viewerGizmoScale->setDefaultValue(2);
+    _viewerGizmoScale->setHintToolTip( tr("Scales transform overlay handles and their grab zones without changing image coordinates.") );
+    _viewersTab->addKnob(_viewerGizmoScale);
+
     _powerOf2Tiling = AppManager::createKnob<KnobInt>( this, tr("Viewer tile size is 2 to the power of...") );
     _powerOf2Tiling->setName("viewerTiling");
     _powerOf2Tiling->setHintToolTip( tr("The dimension of the viewer tiles is 2^n by 2^n (i.e. 256 by 256 pixels for n=8). "
@@ -2347,6 +2361,11 @@ Settings::onKnobValueChanged(KnobI* k,
         appPTR->onViewerTileCacheSizeChanged();
     } else if ( k == _texturesMode.get() &&  !_restoringSettings) {
          appPTR->onViewerTileCacheSizeChanged();
+    } else if ( k == _viewerGizmoScale.get() ) {
+        AppInstanceVec apps = appPTR->getAppInstances();
+        for (AppInstanceVec::iterator it = apps.begin(); it != apps.end(); ++it) {
+            (*it)->redrawAllViewers();
+        }
     } else if ( ( k == _hideOptionalInputsAutomatically.get() ) && !_restoringSettings && (reason == eValueChangedReasonUserEdited) ) {
         appPTR->toggleAutoHideGraphInputs();
     } else if ( k == _autoProxyWhenScrubbingTimeline.get() ) {
@@ -2439,6 +2458,30 @@ Settings::getViewersBitDepth() const
         return eImageBitDepthFloat;
     } else {
         return eImageBitDepthByte;
+    }
+}
+
+double
+Settings::getViewerGizmoScale() const
+{
+    static const double scales[] = {0.5, 0.75, 1., 1.5, 2., 3.};
+    const int index = _viewerGizmoScale->getValue();
+    return index >= 0 && index < 6 ? scales[index] : 1.;
+}
+
+void
+Settings::setViewerGizmoScale(double scale)
+{
+    static const double scales[] = {0.5, 0.75, 1., 1.5, 2., 3.};
+    int nearest = 0;
+    for (int i = 1; i < 6; ++i) {
+        if (std::fabs(scales[i] - scale) < std::fabs(scales[nearest] - scale)) {
+            nearest = i;
+        }
+    }
+    if (_viewerGizmoScale->getValue() != nearest) {
+        _viewerGizmoScale->setValue(nearest);
+        saveSetting(_viewerGizmoScale.get());
     }
 }
 

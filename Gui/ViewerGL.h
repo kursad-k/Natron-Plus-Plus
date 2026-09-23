@@ -254,6 +254,8 @@ public Q_SLOTS:
 
     void centerWipe();
 
+    void setGizmoSizeFromAction();
+
     void onCheckerboardSettingsChanged();
 
 
@@ -330,6 +332,8 @@ public:
      * @brief Returns the pixel scale of the viewport.
      **/
     virtual void getPixelScale(double & xScale, double & yScale) const OVERRIDE FINAL;
+
+    virtual double getGizmoScale() const OVERRIDE FINAL;
 
 #ifdef OFX_EXTENSIONS_NATRON
     virtual double getScreenPixelRatio() const OVERRIDE FINAL;

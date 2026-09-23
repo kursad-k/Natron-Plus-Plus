@@ -93,6 +93,8 @@ public:
     // hooks to live kOfxInteractPropPixelScale in the property set
     void n_getPixelScale(double & xScale, double & yScale) const;
 
+    double n_getGizmoScale() const;
+
 #ifdef OFX_EXTENSIONS_NATRON
     // hooks to live kOfxInteractPropScreenPixelRatio in the property set
     double n_getScreenPixelRatio() const;
@@ -155,6 +157,13 @@ public:
     {
         n_getPixelScale(xScale, yScale);
     }
+
+#ifdef OFX_EXTENSIONS_NATRON
+    virtual double getGizmoScale() const OVERRIDE FINAL
+    {
+        return n_getGizmoScale();
+    }
+#endif
 
 #ifdef OFX_EXTENSIONS_NATRON
     // hooks to live kOfxInteractPropScreenPixelRatio in the property set
@@ -353,6 +362,13 @@ public:
     {
         n_getPixelScale(xScale, yScale);
     }
+
+#ifdef OFX_EXTENSIONS_NATRON
+    virtual double getGizmoScale() const OVERRIDE FINAL
+    {
+        return n_getGizmoScale();
+    }
+#endif
 
 #ifdef OFX_EXTENSIONS_NATRON
     // hooks to live kOfxInteractPropScreenPixelRatio in the property set
