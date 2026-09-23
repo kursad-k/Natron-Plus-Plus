@@ -14,6 +14,7 @@
 #include "Gui/NodeCreationSearchWidget.h"
 
 #include <algorithm>
+#include <limits>
 
 CLANG_DIAG_OFF(deprecated)
 CLANG_DIAG_OFF(uninitialized)
@@ -24,12 +25,18 @@ CLANG_DIAG_OFF(uninitialized)
 #include <QModelIndex>
 #include <QSettings>
 #include <QStringListModel>
+#include <QTextDocument>
 #include <QVBoxLayout>
 CLANG_DIAG_ON(deprecated)
 CLANG_DIAG_ON(uninitialized)
 
 #include "Engine/AppManager.h"
 #include "Engine/Plugin.h"
+
+#include <ofxCore.h>
+#include <ofxhImageEffect.h>
+#include <ofxhPluginCache.h>
+#include <ofxhImageEffectAPI.h>
 
 #include "Gui/GuiApplicationManager.h"
 #include "Gui/LineEdit.h"
@@ -53,6 +60,176 @@ isCaseInsensitiveSubsequence(const QString& text,
     return true;
 }
 
+static QString
+normalizeSearchText(const QString& text)
+{
+    return text.toLower().simplified();
+}
+
+static QString
+plainTextDescription(const QString& description)
+{
+    if (description.isEmpty()) {
+        return QString();
+    }
+    if (!Qt::mightBeRichText(description)) {
+        return normalizeSearchText(description);
+    }
+    QTextDocument document;
+    document.setHtml(description);
+    return normalizeSearchText(document.toPlainText());
+}
+
+static QString
+descriptionFromOfxDescriptor(const OFX::Host::ImageEffect::Descriptor& descriptor)
+{
+    try {
+        const std::string& description = descriptor.getProps().getStringProperty(kOfxPropPluginDescription);
+        return plainTextDescription(QString::fromUtf8(description.c_str()));
+    } catch (...) {
+        return QString();
+    }
+}
+
+static QString
+descriptionForPlugin(const Plugin* plugin)
+{
+    ContextEnum context;
+    OFX::Host::ImageEffect::Descriptor* descriptor = plugin->getOfxDesc(&context);
+    QString description;
+    if (descriptor) {
+        description = descriptionFromOfxDescriptor(*descriptor);
+    }
+    if (description.isEmpty()) {
+        OFX::Host::ImageEffect::ImageEffectPlugin* ofxPlugin = plugin->getOfxPlugin();
+        if (ofxPlugin) {
+            // getDescriptor() returns the already cached base descriptor; it does not run the plug-in.
+            description = descriptionFromOfxDescriptor(ofxPlugin->getDescriptor());
+        }
+    }
+    return description;
+}
+
+static bool
+isWordCharacter(const QChar& character)
+{
+    return character.isLetterOrNumber() || character == QLatin1Char('_');
+}
+
+static int
+wholeWordPosition(const QString& text,
+                  const QString& word)
+{
+    int position = text.indexOf(word);
+    while (position != -1) {
+        const int end = position + word.size();
+        if ((position == 0 || !isWordCharacter(text.at(position - 1))) &&
+            (end == text.size() || !isWordCharacter(text.at(end)))) {
+            return position;
+        }
+        position = text.indexOf(word, position + 1);
+    }
+    return -1;
+}
+
+struct CandidateMatch
+{
+    NodeCreationSearchCandidate candidate;
+    int tier;
+    int quality;
+
+    CandidateMatch(const NodeCreationSearchCandidate& candidate_, int tier_, int quality_)
+        : candidate(candidate_)
+        , tier(tier_)
+        , quality(quality_)
+    {
+    }
+};
+
+static bool
+matchTokensContiguously(const QString& text,
+                        const QStringList& tokens,
+                        bool wholeWords,
+                        int* quality)
+{
+    int totalPosition = 0;
+    for (QStringList::const_iterator token = tokens.begin(); token != tokens.end(); ++token) {
+        const int position = wholeWords ? wholeWordPosition(text, *token) : text.indexOf(*token);
+        if (position == -1) {
+            return false;
+        }
+        totalPosition += position;
+    }
+    *quality = totalPosition;
+    return true;
+}
+
+static bool
+matchTokensInNameOrDescription(const QString& name,
+                               const QString& description,
+                               const QStringList& tokens,
+                               int* quality)
+{
+    int totalPosition = 0;
+    bool usedDescription = false;
+    for (QStringList::const_iterator token = tokens.begin(); token != tokens.end(); ++token) {
+        const int namePosition = name.indexOf(*token);
+        const int descriptionPosition = description.indexOf(*token);
+        if (namePosition == -1 && descriptionPosition == -1) {
+            return false;
+        }
+        if (namePosition != -1) {
+            totalPosition += namePosition;
+        } else {
+            usedDescription = true;
+            totalPosition += descriptionPosition;
+        }
+    }
+    if (!usedDescription) {
+        return false;
+    }
+    *quality = totalPosition;
+    return true;
+}
+
+static bool
+matchTokensAsSubsequences(const QString& name,
+                          const QStringList& tokens)
+{
+    for (QStringList::const_iterator token = tokens.begin(); token != tokens.end(); ++token) {
+        if (!isCaseInsensitiveSubsequence(name, *token)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool
+rankCandidate(const NodeCreationSearchCandidate& candidate,
+              const QString& query,
+              const QStringList& tokens,
+              CandidateMatch* match)
+{
+    const QString name = candidate.normalizedName.isEmpty()
+                             ? normalizeSearchText(candidate.matchText)
+                             : candidate.normalizedName;
+    int quality = 0;
+    if (name == query) {
+        *match = CandidateMatch(candidate, 0, 0);
+    } else if (matchTokensContiguously(name, tokens, true, &quality)) {
+        *match = CandidateMatch(candidate, 1, quality);
+    } else if (matchTokensContiguously(name, tokens, false, &quality)) {
+        *match = CandidateMatch(candidate, 2, quality);
+    } else if (matchTokensInNameOrDescription(name, candidate.descriptionText, tokens, &quality)) {
+        *match = CandidateMatch(candidate, 3, quality);
+    } else if (matchTokensAsSubsequences(name, tokens)) {
+        *match = CandidateMatch(candidate, 4, 0);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 static bool
 sortCandidates(const NodeCreationSearchCandidate& a,
                const NodeCreationSearchCandidate& b)
@@ -69,6 +246,19 @@ sortCandidates(const NodeCreationSearchCandidate& a,
         return pluginOrder < 0;
     }
     return a.majorVersion > b.majorVersion;
+}
+
+static bool
+sortCandidateMatches(const CandidateMatch& a,
+                     const CandidateMatch& b)
+{
+    if (a.tier != b.tier) {
+        return a.tier < b.tier;
+    }
+    if (a.quality != b.quality) {
+        return a.quality < b.quality;
+    }
+    return sortCandidates(a.candidate, b.candidate);
 }
 
 static QString
@@ -112,6 +302,8 @@ buildNodeCreationSearchCandidates()
             if (bracket != -1) {
                 candidate.matchText.truncate(bracket);
             }
+            candidate.normalizedName = normalizeSearchText(candidate.matchText);
+            candidate.descriptionText = descriptionForPlugin(plugin);
             candidate.weight = settings.value(pluginWeightKey(candidate.pluginID,
                                                                candidate.majorVersion),
                                               QVariant(0)).toInt();
@@ -249,12 +441,24 @@ NodeCreationSearchWidget::filterText(const QString& text)
     _imp->visibleCandidates.clear();
     _imp->hasSelectedCandidate = false;
 
-    for (std::vector<NodeCreationSearchCandidate>::const_iterator it = _imp->candidates.begin(); it != _imp->candidates.end(); ++it) {
-        if (text.isEmpty() || isCaseInsensitiveSubsequence(it->matchText, text)) {
-            _imp->visibleCandidates.push_back(*it);
+    const QString query = normalizeSearchText(text);
+    if (query.isEmpty()) {
+        _imp->visibleCandidates = _imp->candidates;
+        std::sort(_imp->visibleCandidates.begin(), _imp->visibleCandidates.end(), sortCandidates);
+    } else {
+        const QStringList tokens = query.split(QLatin1Char(' '), QString::SkipEmptyParts);
+        std::vector<CandidateMatch> matches;
+        for (std::vector<NodeCreationSearchCandidate>::const_iterator it = _imp->candidates.begin(); it != _imp->candidates.end(); ++it) {
+            CandidateMatch match(*it, std::numeric_limits<int>::max(), 0);
+            if (rankCandidate(*it, query, tokens, &match)) {
+                matches.push_back(match);
+            }
+        }
+        std::sort(matches.begin(), matches.end(), sortCandidateMatches);
+        for (std::vector<CandidateMatch>::const_iterator it = matches.begin(); it != matches.end(); ++it) {
+            _imp->visibleCandidates.push_back(it->candidate);
         }
     }
-    std::sort(_imp->visibleCandidates.begin(), _imp->visibleCandidates.end(), sortCandidates);
 
     QStringList labels;
     for (std::vector<NodeCreationSearchCandidate>::const_iterator it = _imp->visibleCandidates.begin(); it != _imp->visibleCandidates.end(); ++it) {

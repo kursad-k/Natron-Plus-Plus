@@ -41,6 +41,8 @@ struct NodeCreationSearchCandidate
     int majorVersion;
     QString displayLabel;
     QString matchText;
+    QString normalizedName;
+    QString descriptionText;
     int weight;
 
     NodeCreationSearchCandidate()
