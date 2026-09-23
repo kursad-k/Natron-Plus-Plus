@@ -92,6 +92,7 @@ NodeGraphPrivate::NodeGraphPrivate(NodeGraph* p,
     , _detailsVisible(false)
     , _deltaSinceMousePress(0, 0)
     , _hasMovedOnce(false)
+    , _singleClickNode()
     , lastSelectedViewer(0)
     , isDoingPreviewRender(false)
     , autoScrollTimer()

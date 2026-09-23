@@ -195,6 +195,8 @@ public:
 
     void setMaxPanelsOpened(int maxPanels);
 
+    bool openNodePanelOnSingleClick() const;
+
     bool loadBundledPlugins() const;
 
     bool preferBundledPlugins() const;
@@ -490,6 +492,7 @@ private:
     KnobBoolPtr _renderOnEditingFinished;
     KnobBoolPtr _linearPickers;
     KnobIntPtr _maxPanelsOpened;
+    KnobBoolPtr _openNodePanelOnSingleClick;
     KnobBoolPtr _useCursorPositionIncrements;
     KnobFilePtr _defaultLayoutFile;
     KnobBoolPtr _loadProjectsWorkspace;

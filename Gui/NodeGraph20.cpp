@@ -376,6 +376,9 @@ NodeGraph::moveSelectedNodesBy(bool shiftdown,
 void
 NodeGraph::mouseMoveEvent(QMouseEvent* e)
 {
+    if (_imp->_evtState == eEventStateDraggingNode) {
+        _imp->_singleClickNode.reset();
+    }
     QPointF newPos = mapToScene( e->pos() );
     QPointF lastMousePosScene = mapToScene( _imp->_lastMousePos.x(), _imp->_lastMousePos.y() );
     double dx, dy;

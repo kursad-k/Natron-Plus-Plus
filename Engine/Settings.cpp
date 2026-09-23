@@ -609,6 +609,12 @@ Settings::initializeKnobsUserInterface()
     _maxPanelsOpened->setMaximum(99);
     _uiPage->addKnob(_maxPanelsOpened);
 
+    _openNodePanelOnSingleClick = AppManager::createKnob<KnobBool>( this, tr("Open node properties on single click") );
+    _openNodePanelOnSingleClick->setName("openNodePanelOnSingleClick");
+    _openNodePanelOnSingleClick->setHintToolTip( tr("When checked, clicking and releasing a single node without moving it opens its Properties panel. "
+                                                     "Dragging nodes and multi-selection gestures do not open the panel.") );
+    _uiPage->addKnob(_openNodePanelOnSingleClick);
+
     _useCursorPositionIncrements = AppManager::createKnob<KnobBool>( this, tr("Value increments based on cursor position") );
     _useCursorPositionIncrements->setName("cursorPositionAwareFields");
     _useCursorPositionIncrements->setHintToolTip( tr("When enabled, incrementing the value fields of parameters with the "
@@ -1531,6 +1537,7 @@ Settings::setDefaultValues()
     _renderOnEditingFinished->setDefaultValue(false);
     _linearPickers->setDefaultValue(true, 0);
     _maxPanelsOpened->setDefaultValue(10, 0);
+    _openNodePanelOnSingleClick->setDefaultValue(true);
     _useCursorPositionIncrements->setDefaultValue(true);
     //_defaultLayoutFile
     _loadProjectsWorkspace->setDefaultValue(false);
@@ -2994,6 +3001,12 @@ Settings::setMaxPanelsOpened(int maxPanels)
 {
     _maxPanelsOpened->setValue(maxPanels);
     saveSetting( _maxPanelsOpened.get() );
+}
+
+bool
+Settings::openNodePanelOnSingleClick() const
+{
+    return _openNodePanelOnSingleClick->getValue();
 }
 
 bool

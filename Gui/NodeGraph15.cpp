@@ -127,6 +127,8 @@ void
 NodeGraph::mouseReleaseEvent(QMouseEvent* e)
 {
     EventStateEnum state = _imp->_evtState;
+    NodeGuiPtr singleClickNode = _imp->_singleClickNode.lock();
+    _imp->_singleClickNode.reset();
 
     _imp->_evtState = eEventStateNone;
 
@@ -193,6 +195,20 @@ NodeGraph::mouseReleaseEvent(QMouseEvent* e)
 
                 if (nearbyItemCode == eNearbyItemNode || nearbyItemCode == eNearbyItemBackdropFrame) {
                     showNodePanel(false, modCASIsShift(e), nearbyNode);
+                }
+            } else if ( singleClickNode &&
+                        (e->button() == Qt::LeftButton) &&
+                        (e->buttons() == Qt::NoButton) &&
+                        (e->modifiers() == Qt::NoModifier) &&
+                        appPTR->getCurrentSettings()->openNodePanelOnSingleClick() &&
+                        (_imp->_selection.size() == 1) &&
+                        (_imp->_selection.front() == singleClickNode) ) {
+                NodeGui* nearbyNode;
+                Edge* nearbyEdge;
+                NearbyItemEnum nearbyItemCode = hasItemNearbyMouse(e->pos(), &nearbyNode, &nearbyEdge);
+
+                if ( (nearbyItemCode == eNearbyItemNode) && (nearbyNode == singleClickNode.get()) ) {
+                    showNodePanel(false, false, nearbyNode);
                 }
             }
         } else if ( !_imp->_selection.empty() ) {

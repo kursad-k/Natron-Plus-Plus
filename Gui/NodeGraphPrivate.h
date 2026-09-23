@@ -202,6 +202,8 @@ public:
     bool _detailsVisible;
     QPointF _deltaSinceMousePress; //< mouse delta since last press
     bool _hasMovedOnce;
+    // Node pressed for a possible plain, unmoved single-click activation.
+    NodeGuiWPtr _singleClickNode;
     ViewerTab* lastSelectedViewer;
     QPixmap unlockIcon;
 

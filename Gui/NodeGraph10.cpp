@@ -200,6 +200,7 @@ NodeGraph::mousePressEvent(QMouseEvent* e)
     takeClickFocus();
 
     _imp->_hasMovedOnce = false;
+    _imp->_singleClickNode.reset();
     _imp->_deltaSinceMousePress = QPointF(0, 0);
     if ( buttonDownIsMiddle(e) ) {
         _imp->_evtState = eEventStateMovingArea;
@@ -292,6 +293,14 @@ NodeGraph::mousePressEvent(QMouseEvent* e)
                     (*it)->setUserSelected(false);
                     _imp->_selection.erase(it);
                 }
+            }
+            if ( (e->button() == Qt::LeftButton) &&
+                 (e->buttons() == Qt::LeftButton) &&
+                 (e->modifiers() == Qt::NoModifier) &&
+                 !isBd &&
+                 (_imp->_selection.size() == 1) &&
+                 (_imp->_selection.front() == selectedNode) ) {
+                _imp->_singleClickNode = selectedNode;
             }
             if ( groupEdited && (_imp->_evtState != eEventStateResizingBackdrop) ) {
                 _imp->_evtState = eEventStateDraggingNode;
