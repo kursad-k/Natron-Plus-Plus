@@ -847,7 +847,14 @@ KnobGuiContainerHelper::findKnobGuiOrCreate(const KnobIPtr & knob,
             }
 
             if (!hasLabel) {
-                layout->addWidget(fieldContainer, rowIndex, 0, 1, 2);
+                // Buttons carry their label inside the control. Keep their
+                // rows in the input column rather than spanning the label
+                // column; other label-free widgets retain their full width.
+                if (std::dynamic_pointer_cast<KnobButton>(knob)) {
+                    layout->addWidget(fieldContainer, rowIndex, 1, 1, 1);
+                } else {
+                    layout->addWidget(fieldContainer, rowIndex, 0, 1, 2);
+                }
             } else {
                 if (label) {
                     if (labelOnSameColumn) {
