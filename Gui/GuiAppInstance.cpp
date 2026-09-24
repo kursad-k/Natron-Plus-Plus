@@ -44,6 +44,7 @@
 #include "Engine/Plugin.h"
 #include "Engine/ProcessHandler.h"
 #include "Engine/Settings.h"
+#include "Engine/ShutdownTrace.h"
 #include "Engine/DiskCacheNode.h"
 #include "Engine/KnobFile.h"
 #include "Engine/RotoStrokeItem.h"
@@ -214,31 +215,50 @@ GuiAppInstance::deletePreviewProvider()
 void
 GuiAppInstance::aboutToQuit()
 {
+    NatronShutdownTrace::write("GuiAppInstance aboutToQuit begin");
 #ifdef DEBUG
     qDebug() << "GuiAppInstance::aboutToQuit()" << (void*)(this);
 #endif
+    NatronShutdownTrace::write("GuiAppInstance aboutToQuit deletePreviewProvider before");
     deletePreviewProvider();
+    NatronShutdownTrace::write("GuiAppInstance aboutToQuit deletePreviewProvider after");
 
     if (_imp->_gui) {
         ///don't show dialogs when about to close, otherwise we could enter in a deadlock situation
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit setGuiAboutToClose before");
         _imp->_gui->setGuiAboutToClose(true);
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit setGuiAboutToClose after");
 
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit notifyGuiClosing before");
         _imp->_gui->notifyGuiClosing();
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit notifyGuiClosing after");
 
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit AppInstance base before");
         AppInstance::aboutToQuit();
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit AppInstance base after");
 
         _imp->_isClosing = true;
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit gui hide before");
         _imp->_gui->hide();
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit gui hide after");
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit gui close before");
         _imp->_gui->close();
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit gui close after");
         _imp->_gui->deleteLater();
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit gui deleteLater queued");
 
         // Make sure all events are processed
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit processEvents before");
         qApp->processEvents();
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit processEvents after");
         // Make sure all deleteLater calls are reached
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit sendPostedEvents before");
         qApp->sendPostedEvents(0, QEvent::DeferredDelete);
+        NatronShutdownTrace::write("GuiAppInstance aboutToQuit sendPostedEvents after");
 
         _imp->_gui = 0;
     }
+    NatronShutdownTrace::write("GuiAppInstance aboutToQuit end");
 }
 
 GuiAppInstance::~GuiAppInstance()

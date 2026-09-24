@@ -126,6 +126,7 @@
 #include "Engine/OneViewNode.h"
 #include "Engine/ProcessHandler.h" // ProcessInputChannel
 #include "Engine/Project.h"
+#include "Engine/ShutdownTrace.h"
 #include "Engine/PrecompNode.h"
 #include "Engine/ReadNode.h"
 #include "Engine/RotoPaint.h"
@@ -412,6 +413,7 @@ AppManager::loadW(int argc,
 
 AppManager::~AppManager()
 {
+    NatronShutdownTrace::write("AppManager destructor begin");
 #ifdef NATRON_USE_BREAKPAD
     if (_imp->breakpadAliveThread) {
         _imp->breakpadAliveThread->quitThread();
@@ -430,7 +432,9 @@ AppManager::~AppManager()
             front = _imp->_appInstances.front();
         }
         if (front) {
+            NatronShutdownTrace::write("AppManager destructor instance quitNow before");
             front->quitNow();
+            NatronShutdownTrace::write("AppManager destructor instance quitNow after");
         }
         {
             QMutexLocker k(&_imp->_appInstancesMutex);
@@ -438,44 +442,69 @@ AppManager::~AppManager()
         }
     }
 
+    NatronShutdownTrace::write("AppManager destructor plugin deletion loop begin");
     for (PluginsMap::iterator it = _imp->_plugins.begin(); it != _imp->_plugins.end(); ++it) {
         for (PluginVersionsOrdered::reverse_iterator itver = it->second.rbegin(); itver != it->second.rend(); ++itver) {
             delete *itver;
         }
     }
+    NatronShutdownTrace::write("AppManager destructor plugin deletion loop end");
 
     _imp->_backgroundIPC.reset();
 
+    NatronShutdownTrace::write("AppManager destructor cache save before");
     try {
         _imp->saveCaches();
     } catch (std::runtime_error&) {
         // ignore errors
     }
+    NatronShutdownTrace::write("AppManager destructor cache save after");
 
     ///Caches may have launched some threads to delete images, wait for them to be done
+    NatronShutdownTrace::write( QString::fromUtf8("AppManager destructor threadpool wait before active=%1").arg(QThreadPool::globalInstance()->activeThreadCount()) );
     QThreadPool::globalInstance()->waitForDone();
+    NatronShutdownTrace::write( QString::fromUtf8("AppManager destructor threadpool wait after active=%1").arg(QThreadPool::globalInstance()->activeThreadCount()) );
 
     ///Kill caches now because decreaseNCacheFilesOpened can be called
     if (_imp->_nodeCache) {
+        NatronShutdownTrace::write("AppManager destructor node cache deleter wait before");
         _imp->_nodeCache->waitForDeleterThread();
+        NatronShutdownTrace::write("AppManager destructor node cache deleter wait after");
     }
     if (_imp->_diskCache) {
+        NatronShutdownTrace::write("AppManager destructor disk cache deleter wait before");
         _imp->_diskCache->waitForDeleterThread();
+        NatronShutdownTrace::write("AppManager destructor disk cache deleter wait after");
     }
     if (_imp->_viewerCache) {
+        NatronShutdownTrace::write("AppManager destructor viewer cache deleter wait before");
         _imp->_viewerCache->waitForDeleterThread();
+        NatronShutdownTrace::write("AppManager destructor viewer cache deleter wait after");
     }
+    NatronShutdownTrace::write("AppManager destructor node cache reset before");
     _imp->_nodeCache.reset();
+    NatronShutdownTrace::write("AppManager destructor node cache reset after");
+    NatronShutdownTrace::write("AppManager destructor viewer cache reset before");
     _imp->_viewerCache.reset();
+    NatronShutdownTrace::write("AppManager destructor viewer cache reset after");
+    NatronShutdownTrace::write("AppManager destructor disk cache reset before");
     _imp->_diskCache.reset();
+    NatronShutdownTrace::write("AppManager destructor disk cache reset after");
 
+    NatronShutdownTrace::write("AppManager destructor tearDownPython before");
     tearDownPython();
+    NatronShutdownTrace::write("AppManager destructor tearDownPython after");
+    NatronShutdownTrace::write("AppManager destructor tearDownGL before");
     _imp->tearDownGL();
+    NatronShutdownTrace::write("AppManager destructor tearDownGL after");
 
     _instance = 0;
 
     // After this line, everything is cleaned-up (should be) and the process may resume in the main and could in theory be able to re-create a new AppManager
+    NatronShutdownTrace::write("AppManager destructor qApp reset before");
     _imp->_qApp.reset();
+    NatronShutdownTrace::write("AppManager destructor qApp reset after");
+    NatronShutdownTrace::write("AppManager destructor end");
 }
 
 class QuitInstanceArgs
@@ -499,9 +528,11 @@ typedef std::shared_ptr<QuitInstanceArgs> QuitInstanceArgsPtr;
 void
 AppManager::afterQuitProcessingCallback(const GenericWatcherCallerArgsPtr& args)
 {
+    NatronShutdownTrace::write("AppManager quit watcher callback begin");
     QuitInstanceArgs* inArgs = dynamic_cast<QuitInstanceArgs*>( args.get() );
 
     if (!inArgs) {
+        NatronShutdownTrace::write("AppManager quit watcher callback end invalid args");
         return;
     }
 
@@ -521,6 +552,7 @@ AppManager::afterQuitProcessingCallback(const GenericWatcherCallerArgsPtr& args)
 
     // This should kill the AppInstance
     instance.reset();
+    NatronShutdownTrace::write("AppManager quit watcher callback end");
 }
 
 void
@@ -545,8 +577,12 @@ AppManager::quit(const AppInstancePtr& instance)
     QuitInstanceArgsPtr args = std::make_shared<QuitInstanceArgs>();
 
     args->instance = instance;
+    NatronShutdownTrace::write("AppManager quit watcher scheduling begin");
     if ( !instance->getProject()->quitAnyProcessingForAllNodes(this, args) ) {
+        NatronShutdownTrace::write("AppManager quit watcher not scheduled; callback inline");
         afterQuitProcessingCallback(args);
+    } else {
+        NatronShutdownTrace::write("AppManager quit watcher scheduled");
     }
 }
 
@@ -2607,7 +2643,13 @@ AppManager::exec()
 #ifdef DEBUG
     boost_adaptbx::floating_point::exception_trapping trap(0);
 #endif
-    return qApp->exec();
+    QObject::connect(qApp, &QCoreApplication::aboutToQuit, this, []() {
+        NatronShutdownTrace::write("QCoreApplication aboutToQuit signal");
+    });
+    NatronShutdownTrace::write("AppManager exec entry");
+    const int result = qApp->exec();
+    NatronShutdownTrace::write( QString::fromUtf8("AppManager exec return result=%1").arg(result) );
+    return result;
 }
 
 void

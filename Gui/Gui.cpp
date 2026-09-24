@@ -44,6 +44,7 @@ GCC_DIAG_UNUSED_PRIVATE_FIELD_ON
 #include "Engine/Project.h"
 #include "Engine/ViewerInstance.h"
 #include "Engine/Settings.h"
+#include "Engine/ShutdownTrace.h"
 
 #include "Global/StrUtils.h"
 
@@ -295,17 +296,21 @@ Gui::toggleFullScreen()
 void
 Gui::closeEvent(QCloseEvent* e)
 {
+    NatronShutdownTrace::write("Gui closeEvent enter");
     assert(e);
     GuiAppInstancePtr app = getApp();
     if ( app && app->isClosing() ) {
         e->ignore();
+        NatronShutdownTrace::write("Gui closeEvent cancelled already closing");
     } else {
         if ( !abortProject(true, true, true) ) {
             e->ignore();
+            NatronShutdownTrace::write("Gui closeEvent cancelled by abortProject");
 
             return;
         }
         e->accept();
+        NatronShutdownTrace::write("Gui closeEvent accepted");
     }
 }
 

@@ -45,6 +45,7 @@ CLANG_DIAG_ON(uninitialized)
 #endif
 
 #include "Engine/Settings.h"
+#include "Engine/ShutdownTrace.h"
 #include "Engine/EffectInstance.h" // PLUGINID_OFX_*
 #include "Engine/PluginActionShortcut.h"
 #include "Gui/QtEnumConvert.h"
@@ -74,12 +75,16 @@ GuiApplicationManager::GuiApplicationManager()
 
 GuiApplicationManager::~GuiApplicationManager()
 {
+    NatronShutdownTrace::write("GuiApplicationManager destructor begin");
     for (AppShortcuts::iterator it = _imp->_actionShortcuts.begin(); it != _imp->_actionShortcuts.end(); ++it) {
         for (GroupShortcuts::iterator it2 = it->second.begin(); it2 != it->second.end(); ++it2) {
             delete it2->second;
         }
     }
+    NatronShutdownTrace::write("GuiApplicationManager preview stop before");
     _imp->previewRenderThread.quitThread(false);
+    NatronShutdownTrace::write("GuiApplicationManager preview stop after");
+    NatronShutdownTrace::write("GuiApplicationManager destructor end");
 }
 
 void

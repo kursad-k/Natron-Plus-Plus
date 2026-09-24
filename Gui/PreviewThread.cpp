@@ -37,6 +37,7 @@
 #include "Gui/NodeGui.h"
 
 #include "Engine/Node.h"
+#include "Engine/ShutdownTrace.h"
 
 
 NATRON_NAMESPACE_ENTER
@@ -81,8 +82,12 @@ PreviewThread::PreviewThread()
 
 PreviewThread::~PreviewThread()
 {
+    NatronShutdownTrace::write("PreviewThread destructor quit before");
     quitThread(false);
+    NatronShutdownTrace::write("PreviewThread destructor quit after");
+    NatronShutdownTrace::write("PreviewThread destructor wait before");
     waitForThreadToQuit_enforce_blocking();
+    NatronShutdownTrace::write("PreviewThread destructor wait after");
 }
 
 void
