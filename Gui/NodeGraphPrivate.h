@@ -155,6 +155,13 @@ public:
 class NodeGraphPrivate
 {
 public:
+    enum PendingViewAction
+    {
+        ePendingViewNone,
+        ePendingViewRestore,
+        ePendingViewFrameAll
+    };
+
     NodeGraph* _publicInterface;
     NodeCollectionWPtr group;
     QPoint _lastMousePos;
@@ -211,6 +218,14 @@ public:
     bool isDoingPreviewRender;
     QTimer autoScrollTimer;
     QTimer refreshRenderStateTimer;
+    mutable QMutex viewStateMutex;
+    double cachedViewScale;
+    QPointF cachedViewCenter;
+    bool cachedViewValid;
+    PendingViewAction pendingViewAction;
+    double pendingViewScale;
+    QPointF pendingViewCenter;
+    bool viewInitialized;
 
 
     NodeGraphPrivate(NodeGraph* p,

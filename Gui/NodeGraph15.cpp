@@ -375,6 +375,9 @@ NodeGraph::moveRootInternal(double dx,
     _imp->_lastSelectionStartPointScene.ry() += dy;
 
     _imp->_root->moveBy(dx, dy);
+    _imp->pendingViewAction = NodeGraphPrivate::ePendingViewNone;
+    _imp->viewInitialized = true;
+    updateViewStateCache();
 }
 
 void

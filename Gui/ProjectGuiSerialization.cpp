@@ -38,6 +38,7 @@ CLANG_DIAG_ON(deprecated)
 CLANG_DIAG_ON(uninitialized)
 
 #include "Engine/Node.h"
+#include "Engine/NodeGroup.h"
 #include "Engine/PyParameter.h"
 #include "Engine/Project.h"
 #include "Engine/ViewerInstance.h"
@@ -67,8 +68,32 @@ ProjectGuiSerialization::initialize(const ProjectGui* projectGui)
 
     projectGui->getInternalProject()->getActiveNodesExpandGroups(&activeNodes);
 
+    _nodeGraphViews.clear();
+
+    NodeGraph* rootGraph = projectGui->getGui()->getNodeGraph();
+    double graphScale;
+    QPointF graphCenter;
+    if ( rootGraph->getViewState(&graphScale, &graphCenter) ) {
+        NodeGraphViewData state;
+        state.scale = graphScale;
+        state.centerX = graphCenter.x();
+        state.centerY = graphCenter.y();
+        _nodeGraphViews.insert( std::make_pair(rootGraph->getViewStateKey(), state) );
+    }
+
     _serializedNodes.clear();
     for (NodesList::iterator it = activeNodes.begin(); it != activeNodes.end(); ++it) {
+        NodeGroup* nodeGroup = (*it)->isEffectGroup();
+        if (nodeGroup) {
+            NodeGraph* groupGraph = dynamic_cast<NodeGraph*>( nodeGroup->getNodeGraph() );
+            if ( groupGraph && groupGraph->getViewState(&graphScale, &graphCenter) ) {
+                NodeGraphViewData state;
+                state.scale = graphScale;
+                state.centerX = graphCenter.x();
+                state.centerY = graphCenter.y();
+                _nodeGraphViews.insert( std::make_pair(groupGraph->getViewStateKey(), state) );
+            }
+        }
         NodeGuiIPtr nodegui_i = (*it)->getNodeGui();
         if (!nodegui_i) {
             continue;

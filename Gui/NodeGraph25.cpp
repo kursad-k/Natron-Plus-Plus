@@ -146,7 +146,7 @@ NodeGraph::showNodePanel(bool casIsCtrl, bool casIsShift, NodeGui* nearbyNode)
                         isParentTab->appendTab(graph, graph);
                     }
                 }
-                QTimer::singleShot( 25, graph, SLOT(centerOnAllNodes()) );
+                QTimer::singleShot( 25, graph, SLOT(applyPendingViewStateOrFrameAll()) );
             }
         }
     }

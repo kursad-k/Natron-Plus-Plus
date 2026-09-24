@@ -96,6 +96,15 @@ NodeGraphPrivate::NodeGraphPrivate(NodeGraph* p,
     , lastSelectedViewer(0)
     , isDoingPreviewRender(false)
     , autoScrollTimer()
+    , refreshRenderStateTimer()
+    , viewStateMutex()
+    , cachedViewScale(1.)
+    , cachedViewCenter()
+    , cachedViewValid(false)
+    , pendingViewAction(ePendingViewNone)
+    , pendingViewScale(1.)
+    , pendingViewCenter()
+    , viewInitialized(false)
 {
     appPTR->getIcon(NATRON_PIXMAP_LOCKED, &unlockIcon);
 }

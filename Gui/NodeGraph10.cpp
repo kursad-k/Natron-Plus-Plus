@@ -396,6 +396,9 @@ NodeGraph::mousePressEvent(QMouseEvent* e)
             updateNavigator();
             _imp->_refreshOverlays = true;
             centerOn(mousePosSceneCoordinates);
+            _imp->pendingViewAction = NodeGraphPrivate::ePendingViewNone;
+            _imp->viewInitialized = true;
+            updateViewStateCache();
             _imp->_evtState = eEventStateDraggingNavigator;
             didSomething = true;
         }

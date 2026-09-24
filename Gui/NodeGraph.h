@@ -171,6 +171,11 @@ public:
 
     QPointF getRootPos() const;
 
+    std::string getViewStateKey() const;
+    bool getViewState(double* scale, QPointF* center) const;
+    bool setPendingViewState(double scale, const QPointF& center);
+    void setPendingViewFrameAll();
+
     bool isDoingNavigatorRender() const;
 
     ///Starts the render-state watchdog timer if it is not already running. Called by a NodeGui
@@ -226,6 +231,8 @@ public Q_SLOTS:
 
     void centerOnAllNodes();
 
+    void applyPendingViewStateOrFrameAll();
+
     void toggleAutoHideInputs(bool setSettings = true);
 
     void toggleHideInputs();
@@ -280,6 +287,7 @@ private:
     virtual void mouseMoveEvent(QMouseEvent* e) OVERRIDE FINAL;
     virtual void mouseDoubleClickEvent(QMouseEvent* e) OVERRIDE FINAL;
     virtual void resizeEvent(QResizeEvent* e) OVERRIDE FINAL;
+    virtual void showEvent(QShowEvent* e) OVERRIDE FINAL;
     virtual void paintEvent(QPaintEvent* e) OVERRIDE FINAL;
     virtual void wheelEvent(QWheelEvent* e) OVERRIDE FINAL;
     virtual void focusInEvent(QFocusEvent* e) OVERRIDE FINAL;
@@ -307,6 +315,8 @@ private:
     void moveRootInternal(double dx, double dy);
 
     void wheelEventInternal(bool ctrlDown, double delta);
+
+    void updateViewStateCache();
 
     std::unique_ptr<NodeGraphPrivate> _imp;
 };

@@ -590,7 +590,7 @@ ProjectGui::load<boost::archive::xml_iarchive>(bool isAutosave,  boost::archive:
     }
 
     _gui->getScriptEditor()->setInputScript( QString::fromUtf8( obj.getInputScript().c_str() ) );
-    _gui->centerAllNodeGraphsWithTimer();
+    _gui->restoreNodeGraphViewsWithTimer(obj.getNodeGraphViews(), loadWorkspace);
 } // load
 
 NodesGuiList

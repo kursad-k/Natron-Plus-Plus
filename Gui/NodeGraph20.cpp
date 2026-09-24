@@ -495,6 +495,9 @@ NodeGraph::mouseMoveEvent(QMouseEvent* e)
         if (insideNavigator) {
             _imp->_refreshOverlays = true;
             centerOn(mousePosSceneCoordinates);
+            _imp->pendingViewAction = NodeGraphPrivate::ePendingViewNone;
+            _imp->viewInitialized = true;
+            updateViewStateCache();
             _imp->_lastMousePos = e->pos();
             update();
 

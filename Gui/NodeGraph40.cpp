@@ -26,6 +26,7 @@
 #include "NodeGraph.h"
 #include "NodeGraphPrivate.h"
 
+#include <cmath>
 #include <limits>
 #include <sstream> // stringstream
 #include <stdexcept>
@@ -187,8 +188,11 @@ NodeGraph::switchInputs1and2ForSelectedNodes()
 void
 NodeGraph::centerOnItem(QGraphicsItem* item)
 {
+    _imp->pendingViewAction = NodeGraphPrivate::ePendingViewNone;
+    _imp->viewInitialized = true;
     _imp->_refreshOverlays = true;
     centerOn(item);
+    updateViewStateCache();
 }
 
 void
@@ -530,6 +534,8 @@ void
 NodeGraph::centerOnAllNodes()
 {
     assert( QThread::currentThread() == qApp->thread() );
+    _imp->pendingViewAction = NodeGraphPrivate::ePendingViewNone;
+    _imp->viewInitialized = true;
     double xmin = std::numeric_limits<int>::max();
     double xmax = std::numeric_limits<int>::min();
     double ymin = std::numeric_limits<int>::max();
@@ -579,7 +585,89 @@ NodeGraph::centerOnAllNodes()
     }
 
     _imp->_refreshOverlays = true;
+    updateViewStateCache();
     update();
 } // NodeGraph::centerOnAllNodes
+
+bool
+NodeGraph::getViewState(double* scale,
+                        QPointF* center) const
+{
+    assert(scale && center);
+    QMutexLocker locker(&_imp->viewStateMutex);
+    if (!_imp->cachedViewValid) {
+        return false;
+    }
+    *scale = _imp->cachedViewScale;
+    *center = _imp->cachedViewCenter;
+    return true;
+}
+
+bool
+NodeGraph::setPendingViewState(double scale,
+                               const QPointF& center)
+{
+    static const double kMinSavedScale = 1e-6;
+    static const double kMaxSavedScale = 1e3;
+    static const double kMaxSavedCenter = 1e12;
+    if ( !std::isfinite(scale) || (scale < kMinSavedScale) || (scale > kMaxSavedScale) ||
+         !std::isfinite( center.x() ) || !std::isfinite( center.y() ) ||
+         (std::abs( center.x() ) > kMaxSavedCenter) || (std::abs( center.y() ) > kMaxSavedCenter) ) {
+        setPendingViewFrameAll();
+        return false;
+    }
+    _imp->pendingViewScale = scale;
+    _imp->pendingViewCenter = center;
+    _imp->pendingViewAction = NodeGraphPrivate::ePendingViewRestore;
+    _imp->viewInitialized = false;
+    {
+        QMutexLocker locker(&_imp->viewStateMutex);
+        _imp->cachedViewScale = scale;
+        _imp->cachedViewCenter = center;
+        _imp->cachedViewValid = true;
+    }
+    return true;
+}
+
+void
+NodeGraph::setPendingViewFrameAll()
+{
+    _imp->pendingViewAction = NodeGraphPrivate::ePendingViewFrameAll;
+    _imp->viewInitialized = false;
+    QMutexLocker locker(&_imp->viewStateMutex);
+    _imp->cachedViewValid = false;
+}
+
+void
+NodeGraph::applyPendingViewStateOrFrameAll()
+{
+    assert( QThread::currentThread() == qApp->thread() );
+    if (_imp->pendingViewAction == NodeGraphPrivate::ePendingViewNone) {
+        if (!_imp->viewInitialized) {
+            centerOnAllNodes();
+        }
+        return;
+    }
+    if ( !isVisible() || (viewport()->width() <= 1) || (viewport()->height() <= 1) ) {
+        return;
+    }
+
+    const NodeGraphPrivate::PendingViewAction action = _imp->pendingViewAction;
+    _imp->pendingViewAction = NodeGraphPrivate::ePendingViewNone;
+    if (action == NodeGraphPrivate::ePendingViewFrameAll) {
+        centerOnAllNodes();
+        return;
+    }
+
+    setTransform( QTransform::fromScale(_imp->pendingViewScale, _imp->pendingViewScale) );
+    centerOn( _imp->_root->mapToScene(_imp->pendingViewCenter) );
+    const QPointF actualCenter = _imp->_root->mapFromScene( mapToScene(viewport()->rect().center()) );
+    moveRootInternal(actualCenter.x() - _imp->pendingViewCenter.x(),
+                     actualCenter.y() - _imp->pendingViewCenter.y());
+    _imp->viewInitialized = true;
+    _imp->_refreshOverlays = true;
+    updateViewStateCache();
+    update();
+}
 
 NATRON_NAMESPACE_EXIT

@@ -49,12 +49,16 @@ CLANG_DIAG_ON(uninitialized)
 #include "Gui/RegisteredTabs.h"
 #include "Gui/GuiFwd.h"
 
+#include <map>
+#include <string>
+
 
 #define kMainSplitterObjectName "ToolbarSplitter"
 
 NATRON_NAMESPACE_ENTER
 
 struct GuiPrivate;
+struct NodeGraphViewData;
 
 class Gui
 #ifndef __NATRON_WIN32__
@@ -450,6 +454,9 @@ public:
     void toggleAutoHideGraphInputs();
 
     void centerAllNodeGraphsWithTimer();
+
+    void restoreNodeGraphViewsWithTimer(const std::map<std::string, NodeGraphViewData>& states,
+                                        bool restoreSavedViews);
 
     void setLastEnteredTabWidget(TabWidget* tab);
 

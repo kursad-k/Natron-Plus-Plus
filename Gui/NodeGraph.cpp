@@ -32,7 +32,12 @@
 #include <vector>
 #include <locale>
 #include <algorithm> // min, max
+#include <cmath>
 #include <stdexcept>
+
+#include <QApplication>
+#include <QShowEvent>
+#include <QThread>
 
 #include "Engine/Backdrop.h"
 #include "Engine/CreateNodeArgs.h"
@@ -259,6 +264,12 @@ NodeGraph::notifyGuiClosing()
 void
 NodeGraph::onNodesCleared()
 {
+    _imp->pendingViewAction = NodeGraphPrivate::ePendingViewNone;
+    _imp->viewInitialized = false;
+    {
+        QMutexLocker locker(&_imp->viewStateMutex);
+        _imp->cachedViewValid = false;
+    }
     ///Clearing the graph is a membership change like any other, so it has to leave listening
     ///off as well, otherwise this is the one path that breaks the rule that a gui listens to the
     ///Engine render state signals exactly while it is a member of this graph.
@@ -294,6 +305,44 @@ NodeGraph::resizeEvent(QResizeEvent* e)
 {
     _imp->_refreshOverlays = true;
     QGraphicsView::resizeEvent(e);
+    updateViewStateCache();
+    if (_imp->pendingViewAction != NodeGraphPrivate::ePendingViewNone) {
+        QTimer::singleShot(0, this, SLOT(applyPendingViewStateOrFrameAll()));
+    }
+}
+
+void
+NodeGraph::showEvent(QShowEvent* e)
+{
+    QGraphicsView::showEvent(e);
+    if (_imp->pendingViewAction != NodeGraphPrivate::ePendingViewNone) {
+        QTimer::singleShot(0, this, SLOT(applyPendingViewStateOrFrameAll()));
+    }
+}
+
+void
+NodeGraph::updateViewStateCache()
+{
+    assert( QThread::currentThread() == qApp->thread() );
+    if (_imp->pendingViewAction != NodeGraphPrivate::ePendingViewNone) {
+        return;
+    }
+    const double currentScale = transform().mapRect( QRectF(0, 0, 1, 1) ).width();
+    const QPointF center = _imp->_root->mapFromScene( mapToScene(viewport()->rect().center()) );
+    const bool valid = std::isfinite(currentScale) && (currentScale > 0.) &&
+                       std::isfinite( center.x() ) && std::isfinite( center.y() );
+    QMutexLocker locker(&_imp->viewStateMutex);
+    _imp->cachedViewScale = currentScale;
+    _imp->cachedViewCenter = center;
+    _imp->cachedViewValid = valid;
+}
+
+std::string
+NodeGraph::getViewStateKey() const
+{
+    NodeCollectionPtr collection = getGroup();
+    NodeGroup* group = dynamic_cast<NodeGroup*>( collection.get() );
+    return group ? "group:" + group->getNode()->getFullyQualifiedName() : "root:";
 }
 
 void

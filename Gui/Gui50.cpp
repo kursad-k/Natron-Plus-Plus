@@ -91,6 +91,7 @@ GCC_DIAG_UNUSED_PRIVATE_FIELD_ON
 #include "Gui/NodeGui.h"
 #include "Gui/NodeSettingsPanel.h"
 #include "Gui/ProgressPanel.h"
+#include "Gui/ProjectGuiSerialization.h"
 #include "Gui/RightClickableWidget.h"
 #include "Gui/ScriptEditor.h"
 #include "Gui/SpinBox.h"
@@ -866,6 +867,29 @@ Gui::centerAllNodeGraphsWithTimer()
 
     for (std::list<NodeGraph*>::iterator it = _imp->_groups.begin(); it != _imp->_groups.end(); ++it) {
         QTimer::singleShot( 25, *it, SLOT(centerOnAllNodes()) );
+    }
+}
+
+void
+Gui::restoreNodeGraphViewsWithTimer(const std::map<std::string, NodeGraphViewData>& states,
+                                    bool restoreSavedViews)
+{
+    assert( QThread::currentThread() == qApp->thread() );
+    std::list<NodeGraph*> graphs = _imp->_groups;
+    graphs.push_front(_imp->_nodeGraphArea);
+    for (std::list<NodeGraph*>::iterator it = graphs.begin(); it != graphs.end(); ++it) {
+        bool queuedRestore = false;
+        if (restoreSavedViews) {
+            std::map<std::string, NodeGraphViewData>::const_iterator found = states.find( (*it)->getViewStateKey() );
+            if ( found != states.end() ) {
+                queuedRestore = (*it)->setPendingViewState(found->second.scale,
+                                                           QPointF(found->second.centerX, found->second.centerY));
+            }
+        }
+        if (!queuedRestore) {
+            (*it)->setPendingViewFrameAll();
+        }
+        QTimer::singleShot( 25, *it, SLOT(applyPendingViewStateOrFrameAll()) );
     }
 }
 

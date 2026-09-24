@@ -83,7 +83,8 @@ GCC_DIAG_ON(unused-parameter)
 #define PROJECT_GUI_SERIALIZATION_MERGE_BACKDROP 10
 #define PROJECT_GUI_SERIALIZATION_INTRODUCES_PYTHON_PANELS 11
 #define PROJECT_GUI_SERIALIZATION_INTRODUCES_PANEL_STATES 12
-#define PROJECT_GUI_SERIALIZATION_VERSION PROJECT_GUI_SERIALIZATION_INTRODUCES_PANEL_STATES
+#define PROJECT_GUI_SERIALIZATION_INTRODUCES_NODE_GRAPH_VIEWS 13
+#define PROJECT_GUI_SERIALIZATION_VERSION PROJECT_GUI_SERIALIZATION_INTRODUCES_NODE_GRAPH_VIEWS
 
 #define PANE_SERIALIZATION_INTRODUCES_CURRENT_TAB 2
 #define PANE_SERIALIZATION_INTRODUCES_SIZE 3
@@ -100,6 +101,32 @@ GCC_DIAG_ON(unused-parameter)
 #define kNatronProjectSettingsPanelSerializationName "Natron_Project_Settings_Panel"
 
 NATRON_NAMESPACE_ENTER
+struct NodeGraphViewData
+{
+    double scale;
+    double centerX;
+    double centerY;
+
+    NodeGraphViewData()
+        : scale(0.)
+        , centerX(0.)
+        , centerY(0.)
+    {
+    }
+
+private:
+    friend class ::boost::serialization::access;
+    template<class Archive>
+    void serialize(Archive & ar,
+                   const unsigned int version)
+    {
+        Q_UNUSED(version);
+        ar & ::boost::serialization::make_nvp("Scale", scale);
+        ar & ::boost::serialization::make_nvp("CenterX", centerX);
+        ar & ::boost::serialization::make_nvp("CenterY", centerY);
+    }
+};
+
 struct ViewerData
 {
     double zoomLeft;
@@ -651,6 +678,9 @@ class ProjectGuiSerialization
     ///Viewers data such as viewport and activated buttons
     std::map<std::string, ViewerData > _viewersData;
 
+    ///Node graph zoom and viewport center, keyed by stable graph identity
+    std::map<std::string, NodeGraphViewData> _nodeGraphViews;
+
     ///Active histograms
     std::list<std::string> _histograms;
 
@@ -687,6 +717,7 @@ class ProjectGuiSerialization
         }
         ar & ::boost::serialization::make_nvp("OpenedPanelsMinimized", _openedPanelsMinimizedOrdered);
         ar & ::boost::serialization::make_nvp("OpenedPanelsHideUnmodified", _openedPanelsHideUnmodifiedOrdered);
+        ar & ::boost::serialization::make_nvp("NodeGraphViews", _nodeGraphViews);
     }
 
     template<class Archive>
@@ -735,6 +766,9 @@ class ProjectGuiSerialization
             ar & ::boost::serialization::make_nvp("OpenedPanelsMinimized", _openedPanelsMinimizedOrdered);
             ar & ::boost::serialization::make_nvp("OpenedPanelsHideUnmodified", _openedPanelsHideUnmodifiedOrdered);
         }
+        if (version >= PROJECT_GUI_SERIALIZATION_INTRODUCES_NODE_GRAPH_VIEWS) {
+            ar & ::boost::serialization::make_nvp("NodeGraphViews", _nodeGraphViews);
+        }
 
         _version = version;
     }
@@ -745,6 +779,7 @@ public:
         : _serializedNodes()
         , _layoutSerialization()
         , _viewersData()
+        , _nodeGraphViews()
         , _histograms()
         , _backdrops()
         , _openedPanelsOrdered()
@@ -774,6 +809,11 @@ public:
     const std::map<std::string, ViewerData > & getViewersProjections() const
     {
         return _viewersData;
+    }
+
+    const std::map<std::string, NodeGraphViewData>& getNodeGraphViews() const
+    {
+        return _nodeGraphViews;
     }
 
     const std::list<std::string> & getHistograms() const
