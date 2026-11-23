@@ -24,6 +24,7 @@ set(Tests_SOURCES
     BaseTest.cpp
     Curve_Test.cpp
     FileSystemModel_Test.cpp
+    GenericSchedulerThread_Test.cpp
     Hash64_Test.cpp
     Image_Test.cpp
     KnobFile_Test.cpp
