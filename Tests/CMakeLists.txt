@@ -22,6 +22,7 @@ set(Tests_SOURCES
     google-test/src/gtest-all.cc
     google-mock/src/gmock-all.cc
     BaseTest.cpp
+    CacheHolderEviction_Test.cpp
     Curve_Test.cpp
     FileSystemModel_Test.cpp
     GenericSchedulerThread_Test.cpp

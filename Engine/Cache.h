@@ -1591,27 +1591,14 @@ public:
         std::string holderID = holder->getCacheID();
         QMutexLocker locker(&_lock);
 
-        for (ConstCacheIterator memIt = _memoryCache.begin(); memIt != _memoryCache.end(); ++memIt) {
-            const std::list<EntryTypePtr> & entries = getValueFromIterator(memIt);
-            if ( !entries.empty() ) {
-                const EntryTypePtr & front = entries.front();
-
-                if (front->getKey().getCacheHolderID() == holderID) {
-                    for (typename std::list<EntryTypePtr>::const_iterator it = entries.begin(); it != entries.end(); ++it) {
-                        *ramOccupied += (*it)->size();
-                    }
-                }
-            }
-        }
-
-        for (ConstCacheIterator memIt = _diskCache.begin(); memIt != _diskCache.end(); ++memIt) {
-            const std::list<EntryTypePtr> & entries = getValueFromIterator(memIt);
-            if ( !entries.empty() ) {
-                const EntryTypePtr & front = entries.front();
-
-                if (front->getKey().getCacheHolderID() == holderID) {
-                    for (typename std::list<EntryTypePtr>::const_iterator it = entries.begin(); it != entries.end(); ++it) {
-                        *diskOccupied += (*it)->size();
+        CacheContainer* containers[2] = { &_memoryCache, &_diskCache };
+        std::size_t* totals[2] = { ramOccupied, diskOccupied };
+        for (int i = 0; i < 2; ++i) {
+            for (ConstCacheIterator it = containers[i]->begin(); it != containers[i]->end(); ++it) {
+                const std::list<EntryTypePtr> & entries = getValueFromIterator(it);
+                for (typename std::list<EntryTypePtr>::const_iterator entry = entries.begin(); entry != entries.end(); ++entry) {
+                    if ((*entry)->getKey().getCacheHolderID() == holderID) {
+                        *totals[i] += (*entry)->size();
                     }
                 }
             }
@@ -1625,56 +1612,37 @@ private:
                                                                        bool removeAll) OVERRIDE FINAL
     {
         std::list<EntryTypePtr> toDelete;
-        CacheContainer newMemCache, newDiskCache;
         {
             QMutexLocker locker(&_lock);
-
-            for (ConstCacheIterator memIt = _memoryCache.begin(); memIt != _memoryCache.end(); ++memIt) {
-                const std::list<EntryTypePtr> & entries = getValueFromIterator(memIt);
-                if ( !entries.empty() ) {
-                    const EntryTypePtr & front = entries.front();
-
-                    if ( (front->getKey().getCacheHolderID() == holderID) &&
-                         ( ( front->getKey().getTreeVersion() != nodeHash) || removeAll ) ) {
-                        for (typename std::list<EntryTypePtr>::const_iterator it = entries.begin(); it != entries.end(); ++it) {
-                            toDelete.push_back(*it);
+            CacheContainer* containers[2] = { &_memoryCache, &_diskCache };
+            for (int i = 0; i < 2; ++i) {
+                for (CacheIterator it = containers[i]->begin(); it != containers[i]->end();) {
+                    std::list<EntryTypePtr> & entries = getValueFromIterator(it);
+                    for (typename std::list<EntryTypePtr>::iterator entry = entries.begin(); entry != entries.end();) {
+                        if ((*entry)->getKey().getCacheHolderID() == holderID &&
+                            (removeAll || (*entry)->getKey().getTreeVersion() != nodeHash)) {
+                            toDelete.push_back(*entry);
+                            entry = entries.erase(entry);
+                        } else {
+                            ++entry;
                         }
+                    }
+                    if (entries.empty()) {
+                        CacheIterator next = it;
+                        ++next;
+                        containers[i]->erase(it);
+                        it = next;
                     } else {
-                        typename EntryType::hash_type hash = front->getHashKey();
-                        newMemCache.insert(hash, entries);
+                        ++it;
                     }
                 }
             }
-
-            for (ConstCacheIterator dIt = _diskCache.begin(); dIt != _diskCache.end(); ++dIt) {
-                const std::list<EntryTypePtr> & entries = getValueFromIterator(dIt);
-                if ( !entries.empty() ) {
-                    const EntryTypePtr & front = entries.front();
-
-                    if ( (front->getKey().getCacheHolderID() == holderID) &&
-                         ( ( front->getKey().getTreeVersion() != nodeHash) || removeAll ) ) {
-                        for (typename std::list<EntryTypePtr>::const_iterator it = entries.begin(); it != entries.end(); ++it) {
-                            toDelete.push_back(*it);
-                        }
-                    } else {
-                        typename EntryType::hash_type hash = front->getHashKey();
-                        newDiskCache.insert(hash, entries);
-                    }
-                }
-            }
-
-            _memoryCache = newMemCache;
-            _diskCache = newDiskCache;
-        } // QMutexLocker locker(&_lock);
-
-        if ( !toDelete.empty() ) {
+        }
+        if (!toDelete.empty()) {
             _deleterThread.appendToQueue(toDelete);
-
-            ///Clearing the list here will not delete the objects pointing to by the shared_ptr's because we made a copy
-            ///that the separate thread will delete
             toDelete.clear();
         }
-    } // removeAllEntriesWithDifferentNodeHashForHolderPrivate
+    }
 
     bool getInternal(const typename EntryType::key_type & key,
                      std::list<EntryTypePtr>* returnValue) const
