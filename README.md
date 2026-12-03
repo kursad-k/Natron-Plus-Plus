@@ -1,12 +1,14 @@
 # Natron
 
-Natron is a free, open-source (GPLv2 license) video compositor, similar in functionality to Adobe After Effects, Foundry's Nuke, or Blackmagic Fusion. It is portable and cross-platform (GNU/Linux, macOS, and Microsoft Windows).
+Natron is a free, open-source, node-based video compositor (GPLv2), similar in functionality to Adobe After Effects, Foundry's Nuke, or Blackmagic Fusion. It is portable and cross-platform (GNU/Linux, macOS, and Microsoft Windows).
 
 ## Natron++
 
 My goal with this fork is to improve Natron’s usability and performance and make G’MIC filters practical for day-to-day use.
 
 Natron++ is based on Natron `RB-2.6`. The G’MIC changes live in the companion [OpenFX-G’MIC++ fork](https://github.com/kursad-k/openfx-gmic-Plus-Plus/tree/main).
+
+![Natron++ workspace with a plasma preview in the Viewer, the Node Graph, Properties, and Node Search listing G’MIC filters](Documentation/images/natron-plus-plus-screenshot.jpg)
 
 ## New features
 
