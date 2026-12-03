@@ -25,6 +25,7 @@ CMakeLists.txt text whitespace=tab-in-indent,trail,space
 
 *.sh            eol=lf
 PKGBUILD eol=lf
+tools/patches/openfx-viewer-gizmo-scale.patch text eol=lf whitespace=-blank-at-eol
 
 # Declare files that will always have CRLF line endings on checkout.
 # VS 20xx files

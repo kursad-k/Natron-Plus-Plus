@@ -1,0 +1,77 @@
+diff --git a/HostSupport/include/ofxhInteract.h b/HostSupport/include/ofxhInteract.h
+index e7804ff4c540eec980137f0a132da3d1d3a3354b..a0ac94602f509d34d19b0e48268e2982adb8dafd 100755
+--- a/HostSupport/include/ofxhInteract.h
++++ b/HostSupport/include/ofxhInteract.h
+@@ -163,6 +163,11 @@ namespace OFX {
+         // hooks to live kOfxInteractPropPixelScale in the property set
+         virtual void getPixelScale(double& xScale, double& yScale) const = 0;
+ 
++#ifdef OFX_EXTENSIONS_NATRON
++        /// Display-only scale for overlay gizmos. Other hosts/implementers retain 1.
++        virtual double getGizmoScale() const { return 1.; }
++#endif
++
+ #ifdef OFX_EXTENSIONS_NATRON
+         // hooks to live kOfxInteractPropScreenPixelRatio in the property set
+         virtual double getScreenPixelRatio() const = 0;
+diff --git a/HostSupport/src/ofxhInteract.cpp b/HostSupport/src/ofxhInteract.cpp
+index 854d0c2f0d1c8b1cf3d7570e3ef93e866cd85537..f17b63f73916c5fc0f9a0ba06ad0c366e13300ee 100755
+--- a/HostSupport/src/ofxhInteract.cpp
++++ b/HostSupport/src/ofxhInteract.cpp
+@@ -142,6 +142,7 @@ namespace OFX {
+ #ifdef OFX_EXTENSIONS_NATRON
+         { kNatronOfxPropPickerColour, Property::eDouble, 4, false, "-1.0f" },
+         { kOfxInteractPropScreenPixelRatio, Property::eDouble, 1, false, "1.f" },
++        { kNatronOfxInteractPropGizmoScale, Property::eDouble, 1, false, "1.f" },
+ #endif
+         { kOfxInteractPropBackgroundColour , Property::eDouble, 3, false, "0.0f" },
+ #ifdef kOfxInteractPropViewportSize // removed in OFX 1.4
+@@ -353,6 +354,7 @@ namespace OFX {
+           props.setDoublePropertyN(kNatronOfxPropPickerColour, noColor, 4);
+         }
+         props.setDoubleProperty(kOfxInteractPropScreenPixelRatio, getScreenPixelRatio());
++        props.setDoubleProperty(kNatronOfxInteractPropGizmoScale, getGizmoScale());
+ #endif
+       }
+ 
+diff --git a/Support/Library/ofxsInteract.cpp b/Support/Library/ofxsInteract.cpp
+index ef70e66d616d70e4b4b83c8023f6f3c0db9148a0..0e2ea6aedaa021fabe9280af70da261fb677ddbe 100644
+--- a/Support/Library/ofxsInteract.cpp
++++ b/Support/Library/ofxsInteract.cpp
+@@ -352,6 +352,10 @@ namespace OFX {
+     }
+     screenPixelRatio = 1.;
+     screenPixelRatio = props.propGetDouble(kOfxInteractPropScreenPixelRatio, 0, false);
++    gizmoScale = 1.;
++    if ( props.propExists(kNatronOfxInteractPropGizmoScale) ) {
++      gizmoScale = props.propGetDouble(kNatronOfxInteractPropGizmoScale, 0, false);
++    }
+ #endif
+   }
+ 
+diff --git a/Support/include/ofxsInteract.h b/Support/include/ofxsInteract.h
+index e135e2503db5a2bed2ddbb83bb0705cfc012cfcf..c9ec53904259332e7286e8a68b083f8fbbebd5ef 100644
+--- a/Support/include/ofxsInteract.h
++++ b/Support/include/ofxsInteract.h
+@@ -73,6 +73,7 @@ namespace OFX {
+ 
+     /**@brief pixel ratio of the screen, typically 2 for Retina screen. Should be used for functions using screen pixels such as glPointSize, glLineWidth, etc...*/
+     double          screenPixelRatio;
++    double          gizmoScale;        /**< @brief Display-only scale for overlay layout and picking */
+ #endif
+   };
+ 
+diff --git a/include/ofxNatron.h b/include/ofxNatron.h
+index 3e396e93667898616b282c2562e485393df222b7..168b1d632e07b99646f5c8b5a3a124d7cfe9a29e 100644
+--- a/include/ofxNatron.h
++++ b/include/ofxNatron.h
+@@ -956,6 +956,9 @@ says:
+  */
+ #define kNatronOfxInteractColourPicking "NatronOfxInteractColourPicking"
+ 
++/** @brief Display-only scale for overlay gizmos. Optional; defaults to 1. */
++#define kNatronOfxInteractPropGizmoScale "NatronOfxInteractPropGizmoScale"
++
+ /** @brief Double x4 property indicating the RGBA colour of the image visualized in the host
+   viewport under the mouse. This is passed in the inargs of the draw action of parametric
+   parameters interact (i.e: with property kOfxParamPropParametricInteractBackground).

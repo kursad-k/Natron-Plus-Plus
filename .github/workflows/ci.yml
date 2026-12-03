@@ -42,6 +42,10 @@ jobs:
         uses: actions/checkout@v4.1.1
         with:
           submodules: recursive
+
+      - name: Apply Natron++ OpenFX SDK patch
+        shell: bash
+        run: git -C libs/OpenFX apply --index ../../tools/patches/openfx-viewer-gizmo-scale.patch
       - name: Install Linux system packages
         if: contains(matrix.os, 'ubuntu')
         shell: bash
@@ -132,6 +136,10 @@ jobs:
         uses: actions/checkout@v4.1.1
         with:
           submodules: recursive
+
+      - name: Apply Natron++ OpenFX SDK patch
+        shell: bash
+        run: git -C libs/OpenFX apply --index ../../tools/patches/openfx-viewer-gizmo-scale.patch
 
       - name: Install Windows system packages
         uses: msys2/setup-msys2@v2

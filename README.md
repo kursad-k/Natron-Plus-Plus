@@ -6,7 +6,7 @@ Natron is a free, open-source (GPLv2 license) video compositor, similar in funct
 
 My goal with this fork is to improve Natron’s usability and performance and make G’MIC filters practical for day-to-day use.
 
-Natron++ is based on Natron `RB-2.6`. The G’MIC changes live in the companion [OpenFX-G’MIC++ fork](https://github.com/kursad-k/openfx-gmic-Plus-Plus).
+Natron++ is based on Natron `RB-2.6`. The G’MIC changes live in the companion [OpenFX-G’MIC++ fork](https://github.com/kursad-k/openfx-gmic-Plus-Plus/tree/main).
 
 ## New features
 
@@ -68,6 +68,17 @@ The idle test used a visible background window on an RTX 5090. [Natron idle benc
 The G’MIC whole-render comparisons used a 941×1672 frame with a 23-thread grant on a 24-core Windows 11 host. Smooth Median compares a 400×600 ROI with the full frame. Sharp Abstract’s filter call went from 10.044 s to 0.987 s (10.17×). Denoise CNN with a seven-thread grant went from 52.594 s to 25.926 s (2.03×).
 
 Kuwahara ROI timing is pending. Details Equalizer’s filter call took 8.8% longer in the thread-budget benchmark. The early 4.0.4 cutover showed effectively flat Brushify and Convolve timings.
+
+## Build from source
+
+From the root of a Natron++ checkout, initialize the submodules and apply the OpenFX SDK patch for adjustable Viewer gizmos.
+
+```sh
+git submodule update --init --recursive
+git -C libs/OpenFX apply --index ../../tools/patches/openfx-viewer-gizmo-scale.patch
+```
+
+Then follow the platform build instructions for [Windows](INSTALL_WINDOWS.md), [Linux](INSTALL_LINUX.md), [macOS](INSTALL_MACOS.md), or [FreeBSD](INSTALL_FREEBSD.md).
 
 ## Upstream Natron
 
