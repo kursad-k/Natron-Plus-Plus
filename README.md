@@ -1,151 +1,74 @@
 # Natron
 
-[![GPL2 License](http://img.shields.io/:license-gpl2-blue.svg?)](https://github.com/NatronGitHub/Natron/blob/master/LICENSE.txt) [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-v1.4%20adopted-ff69b4.svg)](CODE_OF_CONDUCT.md) [![Build Status](https://api.travis-ci.org/NatronGitHub/Natron.svg?branch=RB-2.4)](https://travis-ci.org/NatronGitHub/Natron) [![Coverage Status](https://coveralls.io/repos/NatronGitHub/Natron/badge.svg?branch=master)](https://coveralls.io/r/NatronGitHub/Natron?branch=master) [![Documentation Status](https://readthedocs.org/projects/natron/badge/?version=rb-2.4)](http://natron.readthedocs.io/en/rb-2.4/) [![Packaging status](https://repology.org/badge/tiny-repos/natron.svg)](https://repology.org/project/natron/badges) [![OpenHub](https://www.openhub.net/p/natron/widgets/project_thin_badge?format=gif&ref=Thin+badge)](https://www.openhub.net/p/Natron)
-
----
-
 Natron is a free, open-source (GPLv2 license) video compositor, similar in functionality to Adobe After Effects, Foundry's Nuke, or Blackmagic Fusion. It is portable and cross-platform (GNU/Linux, macOS, and Microsoft Windows).
 
-- Website: https://natrongithub.github.io
-- Source code: https://github.com/NatronGitHub/Natron
-- Forum: https://discuss.pixls.us/c/software/natron
-- Discord: https://discord.gg/cpMj5p3Fv5
-- User documentation: https://natron.readthedocs.io/
+## Natron++
 
-## Help wanted
+My goal with this fork is to improve Natron’s usability and performance and make G’MIC filters practical for day-to-day use.
 
-Natron is looking for developers and maintainers! You can help develop and maintain Natron if you have the following skills:
+Natron++ is based on Natron `RB-2.6`. The G’MIC changes live in the companion [OpenFX-G’MIC++ fork](https://github.com/kursad-k/openfx-gmic-Plus-Plus).
 
-- [Git](https://en.wikipedia.org/wiki/Git) and [GitHub](https://en.wikipedia.org/wiki/GitHub)
-- [C++](https://en.wikipedia.org/wiki/C%2B%2B) (Natron source is still C++98, but switching to [C++11](https://en.wikipedia.org/wiki/C%2B%2B11) or [C++14](https://en.wikipedia.org/wiki/C%2B%2B11) should be straightforward if needed)
-- [Design patterns](https://en.wikipedia.org/wiki/Software_design_pattern)
-- [Qt](https://www.qt.io/) (Natron builds with Qt4 or Qt5, but does not yet support Qt6)
-- Basic knowledge of [OpenGL](https://en.wikipedia.org/wiki/OpenGL)
-- Basic knowledge of [Python](<https://en.wikipedia.org/wiki/Python_(programming_language)>)
+## New features
 
-For more information, see the "Contributing" section below.
+### Natron host
 
-If you are willing to help, please contact the development team on the [pixls.us Natron forum](https://discuss.pixls.us/c/software/natron).
+| # | Feature | What changed |
+|---|---|---|
+| 1 | Dockable Node Search | Ranks name matches, searches plugin descriptions, and centers new nodes in the visible graph when nothing is selected. |
+| 2 | Viewer image clipboard | Copies the rendered Viewer image and pastes clipboard images into the Node Graph. Copy waits for the requested frame to finish rendering, fixing partial and stale copies. |
+| 3 | Viewer render feedback | Shows render progress, elapsed time, and completion timing. |
+| 4 | Adjustable Viewer gizmos | Adds a size control, larger handles, and clearer grab targets for Text and Transform. |
+| 5 | One Undo per overlay drag | Undoes an entire repositioning drag, including dragging Text, in one step. |
+| 6 | Numeric wheel editing | Scrolling over a numeric field changes its value while keeping the Properties panel in place. |
+| 7 | Single-click Properties | A default-on preference opens Properties on a plain single-node click. Dragging and multi-selection keep their usual behavior. |
+| 8 | Workspace restore | Restores saved layout and framing, collapsed panels, and zoom and pan in root and group Node Graphs. |
 
-## Features
+### OpenFX-G’MIC++
 
-- 32-bit floating-point linear color processing pipeline.
-- Color management handled by [OpenColorIO](https://opencolorio.org/).
-- Dozens of video and image formats supported such as: H264, DNxHR, EXR, DPX, TIFF, JPG, PNG through [OpenImageIO](https://github.com/OpenImageIO/oiio) and [FFmpeg](https://ffmpeg.org/).
-- Support for many free, open-source, and commercial OpenFX plugins—currently almost all features of OpenFX v1.4 are supported. Those marked with (+) are included in the binary releases.
-  - [OpenFX-IO](https://github.com/NatronGitHub/openfx-io) (+)
-  - [OpenFX-Misc](https://github.com/NatronGitHub/openfx-misc) (+)
-  - [OpenFX-G'MIC](https://github.com/NatronGitHub/openfx-gmic) (+)
-  - [OpenFX-Arena](https://github.com/NatronGitHub/openfx-arena) (+)
-  - [All OFX products from RevisionFX](http://www.revisionfx.com)
-  - [Boris FX](https://borisfx.com/) OpenFX plugins, including Sapphire
-  - [Furnace by The Foundry](http://www.thefoundry.co.uk/products/furnace/)
-  - ...And many more! Please tell us if you successfully tested other commercial plugins.
-- Intuitive user interface: Natron aims not to break habits by providing an intuitive and familiar user interface. It is possible to customize and separate the graphical user interface on any number of screens. You can re-use your layouts and share your layout files (.nl).
-- Performance: In Natron, anything you do produces real-time feedback in the viewer thanks to the optimized multi-threaded rendering pipeline and support for proxy rendering (computing at a lower resolution to speed up rendering).
-- Multi-task: Natron can render multiple graphs at the same time. It can also be used as a background process in headless mode.
-- Recover easily from bugs: Natron's auto-save system detects inactivity and saves your work for yourself. Natron is also able to render frames in a separate process, meaning that any crash in the main application would not crash the ongoing render (and the other way around).
-- Project files saved in XML and easily editable by humans.
-- Fast & interactive viewer - Smooth & accurate zooming/panning even for very large image sizes (tested on 27k x 30k images).
-- Real-time playback: Natron offers real-time playback with excellent performance thanks to its RAM/Disk cache. Once a frame is rendered it can be reproduced instantly afterward, even for large image sizes.
-- Animate your visual effects: Natron offers a simple and efficient way to deal with keyframes with a very accurate and intuitive Curve Editor as well as a Dope Sheet to quickly edit your motion graphics.
-- Command-line rendering: Natron is capable of running without a GUI for batch rendering with scripts or on a render farm.
-- Rotoscoping, rotopainting, and tracking support
-- Multi-view workflow: Natron saves time by keeping all the views in the same stream. You can separate the views at any time with the OneView node.
-- Python scripting integration:
+| # | Feature | What changed |
+|---|---|---|
+| 1 | G’MIC 4.0.4 engine and catalog | Pins the engine, exposes 418 descriptors, and fixes truncated choices and parameter parsing in filters including Rodilius and Kuwahara. |
+| 2 | Self-contained portable plugin | The local bundle uses 105 pinned assets, including film LUTs, grain, fonts, and CNN weights. Missing resources produce explicit errors. The public asset set is under licensing review. |
+| 3 | Multi-input socket handling | Validates input counts and roles for reviewed filters. Transfer Colors Multi has dedicated Source and Reference inputs. |
+| 4 | Montage input stacks | Montage, Drawn Montage, Pack, Pack Sprites, and Layers to Tiles process connected images in socket order, with gaps allowed across the five sockets. |
+| 5 | Film Simulation controls | Shows the preset dropdown for the active category. Randomize changes the category and preset while preserving the other settings. |
+| 6 | Three Kuwahara methods | Adds Blender Classic and Blender Anisotropic alongside the existing G’MIC method. |
+| 7 | Colors to Layers crash fix | Prevents a result-array overwrite when a filter returns too many images and reports truncation. |
 
-  - Parameters expressions
-  - User-defined parameters
-  - Nodes groups as Python scripts
-  - Script editor to control the application overall
-  - User-defined python callbacks to respond to particular checkpoints of the internals of the software (change of a parameter, before rendering a frame, etc…)
-  - Integration of Pyside to the GUI so that the interface is extensible with new menus and windows
+## Performance improvements
 
-- Multi-channel compositing: Natron can manipulate multi-layered EXR files thanks to OpenImageIO. Users can choose to work with any layer or channel on any node, new custom layers can also be created.
+| # | Improvement | What changed |
+|---|---|---|
+| 1 | Natron idle redraw | Updates Node Graph render indicators when state changes and runs their watchdog during active renders. |
+| 2 | G’MIC thread budgeting | Honors the host’s per-effect thread budget and divides it among G’MIC’s parallel branches. |
+| 3 | G’MIC release optimization | Compiles the G’MIC core with `-O3`. |
+| 4 | Sharp Abstract | Parallelizes the bilateral grid. |
+| 5 | CNN filters | Skips the accumulation lock when the work runs serially. |
+| 6 | ROI rendering | Processes requested windows in Vibrance, Sepia, Color Blindness, Basic Adjustments, Equalize HSV, and Smooth Median. Smooth Median fetches the surrounding pixels it needs. |
+| 7 | Kuwahara ROI | All three methods process padded windows where their settings allow it. Normalize and downsample modes use the full input. |
 
-## Requirements
+### Benchmarks
 
-A machine running one of the supported operating systems (GNU/Linux, macOS, Microsoft Windows), and a 32-bits x86 or 64-bits x86-64 processor.
+| # | Workload | Before | After | Result |
+|---|---|---:|---:|---|
+| 1 | Natron idle GPU 3D utilization | 1.424% | 0–0.023% | Average across idle sampling windows |
+| 2 | Natron idle CPU usage | 1.390% | 0.017–0.103% | Share of one CPU core |
+| 3 | Sharp Abstract | 10.562 s | 1.483 s | 7.12× whole-render speedup |
+| 4 | Sharpen Deblur | 9.291 s | 1.485 s | 6.26× |
+| 5 | Smooth Total Variation | 9.263 s | 1.932 s | 4.79× |
+| 6 | Smooth Mean Curvature | 4.438 s | 1.339 s | 3.31× |
+| 7 | Smooth Perona-Malik | 3.015 s | 1.582 s | 1.91× |
+| 8 | Denoise CNN | 49.010 s | 30.629 s | 1.60× |
+| 9 | Upscale CNN 2× | 231.085 s | 96.173 s | 2.40× |
+| 10 | Smooth Median, radius 20 | 3,267.1 ms | 586.5 ms | 5.57× for the ROI |
+| 11 | Smooth Median, radius 3 | 172.7 ms | 76.1 ms | 2.27× for the ROI |
 
-An OpenGL 2.0 compatible graphics card is needed to run Natron (2.1+) with hardware-accelerated rendering. Other graphics cards work with software-only rendering (see below).
+The idle test used a visible background window on an RTX 5090. [Natron idle benchmark details](README_idle_gui_redraw.md#measurements)
 
-The following graphics cards are supported for hardware-accelerated rendering:
+The G’MIC whole-render comparisons used a 941×1672 frame with a 23-thread grant on a 24-core Windows 11 host. Smooth Median compares a 400×600 ROI with the full frame. Sharp Abstract’s filter call went from 10.044 s to 0.987 s (10.17×). Denoise CNN with a seven-thread grant went from 52.594 s to 25.926 s (2.03×).
 
-- Intel GMA 3150 (Linux-only)
-- Intel GMA X3xxx (Linux-only)
-- Intel GMA X4xxx (Windows 7 & Linux)
-- Intel HD (Ironlake) (Windows 7 & Linux)
-- Intel HD 2000/3000 (Sandy Bridge) (Windows 7/Linux/Mac)
-- Intel HD 4000 and greater (All platforms)
-- Nvidia GeForce 6 series and greater
-- Nvidia Quadro FX and greater
-- Nvidia Quadro NVS 285 and greater
-- ATI/AMD Radeon R300 and greater
-- ATI/AMD FireGL T2-64 and greater (FirePro)
+Kuwahara ROI timing is pending. Details Equalizer’s filter call took 8.8% longer in the thread-budget benchmark. The early 4.0.4 cutover showed effectively flat Brushify and Convolve timings.
 
-On Windows and Linux you can enable software rendering. On Linux, enable the environment variable LIBGL_ALWAYS_SOFTWARE=1 before running Natron. On Windows, enable the legacy hardware package in the installer.
+## Upstream Natron
 
-## Installing
-
-### Binary distribution
-
-Standalone binary distributions of Natron are available for GNU/Linux, Windows, and macOS on [GitHub](https://github.com/NatronGitHub/Natron/releases), or from [the Natron web site](https://natrongithub.github.io/#download). These distributions contain Natron and four included sets of OpenFX plugins:
-
-- [openfx-io](https://github.com/NatronGitHub/openfx-io/)
-- [openfx-misc](https://github.com/NatronGitHub/openfx-misc)
-- [openfx-arena](https://github.com/NatronGitHub/openfx-arena)
-- [openfx-gmic](https://github.com/NatronGitHub/openfx-gmic)
-
-Alternatively, on Linux systems you can install Natron through flatpak: ``` flatpak install fr.natron.Natron ```
-
-For each architecture / operating system, you can either download a stable release, a release candidate (if available), or one of the latest snapshots. Note that snapshots contain the latest features and bug fixes, but may be unstable.
-
-### Building and installing from source
-
-There are instructions for building Natron and the basic plugins from source is this directory on various architectures / operating systems:
-
-- [GNU/Linux](INSTALL_LINUX.md)
-- [macOS](INSTALL_MACOS.md)
-- [FreeBSD](INSTALL_FREEBSD.md)
-- [Windows](INSTALL_WINDOWS.md)
-
-This documentation may be slightly outdated, so do not hesitate to submit updated build instructions, especially for the various GNU/Linux distributions.
-
-### Automatic build scripts & other development tools
-
-These can be found in [tools/README.md](tools/README.MD)
-
-These scripts run on virtual machines running a specific operating system, setting these up is more complicated than the basic build process linked above.
-
-## Contributing
-
-### Low hanging fruits
-
-You should start contributing to the Natron project by first picking an easy task, and then gradually taking more difficult tasks. Here are a few sample tasks, by order of difficulty (from 0 to 10):
-
-- 2: Pyplugs, Shadertoy scripts (there are still developers for these, see https://github.com/NatronGitHub/natron-plugins )
-- 4: Write an OpenFX plugin, starting from an example in [openfx-misc](https://github.com/NatronGitHub/openfx-misc) or from the [official OpenFX](https://github.com/NatronGitHub/openfx) examples, for example try to make an OpenFX plugin from a widely-used PyPlug. There are a few OFX plugin developers in the community.
-- 5: Build Natron locally (on any system)
-- 7: Compile a redistributable Natron binary (Linux is easier since we build and ship most dependencies using the build scripts)
-- 9: Fix a simple Natron bug
-- 10: Add new functionality to Natron (see issues)
-
-### Logistics
-
-We coordinate development through the [GitHub issue tracker](https://github.com/NatronGitHub/Natron/issues).
-
-The main development branch is called ["master"](https://github.com/NatronGitHub/Natron/tree/master). The stable version is on branch RB-2.5.
-
-Additionally, each stable release supported has a branch on its own. For example, the stable release of the v1.0. and all its bug fixes should go into that branch. At some point, a version that is no longer supported will get removed from GitHub's branches and only a release tag will be available to get the source code at that point.
-
-Feel free to report bugs, discuss tasks, or pick up work there. If you want to make changes, please fork, edit, and [send us a pull request](https://github.com/NatronGitHub/Natron/pull/new/RB-2.5), preferably on the ["RB-2.5"](https://github.com/NatronGitHub/Natron/tree/RB-2.5) branch.
-
-There's a `.git-hooks` directory in the root. This contains a `pre-commit` hook that verifies code styling before accepting changes. You can add this to your local repository's `.git/hooks/` directory by doing the following:
-
-```shell
-cd Natron
-mkdir .git/hooks
-ln -s ../../.git-hooks/pre-commit .git/hooks/pre-commit
-```
-
-Pull requests that don't match the project code style are still likely to be accepted after manually formatting and amending your changeset. The formatting tool (`astyle`) is completely automated; please try to use it.
+[Source](https://github.com/NatronGitHub/Natron/tree/RB-2.6) · [User guide](https://natron.readthedocs.io/) · [Contributing](CONTRIBUTING.md) · [GPL license](LICENSE.txt)
